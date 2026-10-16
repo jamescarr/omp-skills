@@ -1,0 +1,13 @@
+{
+  "name": "omp-skills",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "bun src/cli.ts check",
+    "test": "bun test",
+    "preview": "rulesync generate --dry-run && bun src/cli.ts install --dry-run",
+    "sync": "bun src/cli.ts check && rulesync generate && bun src/cli.ts install"
+  },
+  "dependencies": { "rulesync": "35.0.0", "yaml": "2.9.1" },
+  "devDependencies": { "@types/bun": "latest" }
+}
