@@ -68,7 +68,14 @@ try {
     const yaml = join(ompDir, "WATCHDOG.yaml");
     const path = !existsSync(yml) && existsSync(yaml) ? yaml : yml;
 
-    const existing: unknown = existsSync(path) ? parse(await Bun.file(path).text()) : undefined;
+    let existing: unknown;
+    if (existsSync(path)) {
+      try {
+        existing = parse(await Bun.file(path).text());
+      } catch (err) {
+        throw new Error(`${path}: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
+      }
+    }
     const merged = mergeWatchdog(existing, watchdogAdvisors.map(renderWatchdogEntry), path);
     if (isDeepStrictEqual(merged, existing)) console.log(`unchanged ${path}`);
     else await emit(path, stringify(merged, { lineWidth: 0 }));
