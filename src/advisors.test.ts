@@ -95,19 +95,24 @@ describe("loadRepo", () => {
     expect(advisors.map((a) => a.name)).toEqual(["demo"]);
   });
 
-  test("the real repo is valid and defines one advisor", async () => {
+  test("the real repo is valid and defines both advisors", async () => {
     const { errors, advisors } = await loadRepo(repoRoot);
     expect(errors).toEqual([]);
-    expect(advisors).toHaveLength(1);
+    expect(advisors.map((a) => a.name)).toEqual(["eda-advisor", "scalability-advisor"]);
   });
 });
 
 describe("renderWatchdogEntry", () => {
   test("inlines every skill via @ imports in advisor.skills order", async () => {
-    const [advisor] = (await loadRepo(repoRoot)).advisors;
-    const entry = renderWatchdogEntry(advisor!);
-    const imports = advisor!.skills.map((s) => `@skills/${s}/SKILL.md`);
-    expect(imports).toHaveLength(4);
-    expect(entry.instructions!.trimEnd().split("\n\n").slice(-4)).toEqual(imports);
+    const { advisors } = await loadRepo(repoRoot);
+    let count = 0;
+    for (const advisor of advisors) {
+      if (!advisor.watchdog) continue;
+      const entry = renderWatchdogEntry(advisor);
+      const imports = advisor.skills.map((s) => `@skills/${s}/SKILL.md`);
+      expect(entry.instructions!.trimEnd().split("\n\n").slice(-imports.length)).toEqual(imports);
+      count++;
+    }
+    expect(count).toBe(2);
   });
 });

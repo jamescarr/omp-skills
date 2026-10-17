@@ -7,6 +7,13 @@ Single source of truth for agent skills and advisors, deployed to [omp](https://
   - omp's advisor roster, `~/.omp/agent/WATCHDOG.yml`.
   - Hermes skill bundles, `~/.hermes/skill-bundles/<name>.yaml`. Hermes has no passive-reviewer concept; a bundle is the closest construct (skills plus an instruction, invoked as `/<name>`).
 
+## Advisors
+
+| Advisor | omp agent | Watchdog entry | Hermes command | Skills |
+| --- | --- | --- | --- | --- |
+| `scalability-advisor` | `scalability-advisor` | `Scalability` | `/scalability-advisor` | `scalability-review`, `data-scaling`, `distributed-resilience`, `capacity-planning` |
+| `eda-advisor` | `eda-advisor` | `Event-Driven Architecture` | `/eda-advisor` | `event-modeling`, `event-delivery`, `event-workflows`, `enterprise-integration-patterns` |
+
 ## Layout
 
 | Path | Purpose |
