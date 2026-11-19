@@ -1,0 +1,54 @@
+// factory-guard: mechanical fences and heartbeat for plan-worker subagents.
+// Source of truth: omp-skills/omp/extensions/factory-guard.ts (installed by `bun run sync`).
+import { mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+// A merge only counts at a command position, so prose such as a PR body that mentions "gh pr merge" is not blocked.
+const AT_COMMAND = String.raw`(?:^|[;&|(\n]\s*|\$\(\s*)`;
+const MERGE = new RegExp(`${AT_COMMAND}gh\\s+pr\\s+merge\\b|${AT_COMMAND}gh\\s+api\\b[^\\n]*\\/pulls\\/\\d+\\/merge\\b`);
+const FORCE_PUSH = /\bgit\b[^\n;|&]*\bpush\b[^\n;|&]*\s(--force(-with-lease)?|-f)\b/;
+const BULLET = /([^\/\s"']+)\.plan-loop\/b(\d+)/;
+const DIR = join(homedir(), ".local", "state", "factory", "heartbeat");
+const keys = new Map<string, string>();
+
+export function commandOf(event: any): string {
+  const input = event?.input ?? {};
+  if (event?.toolName === "bash") return `${input.command ?? ""}${input.cwd ? ` # cwd=${input.cwd}` : ""}`;
+  if (event?.toolName === "gh") return `gh ${input.subcommand ?? ""}`;
+  if (event?.toolName === "write" && String(input.path) === "xd://gh") {
+    try { return `gh ${JSON.parse(String(input.content)).subcommand ?? ""}`; } catch { return `gh ${input.content ?? ""}`; }
+  }
+  return "";
+}
+
+export function blockReason(command: string): string | undefined {
+  if (MERGE.test(command)) return "plan-worker merges only through `factory pr-land <PR> --repo WORKTREE` (it waits for checks, merges with --match-head-commit, then watches the default branch). Run that instead.";
+  if (FORCE_PUSH.test(command)) return "plan-worker never force-pushes.";
+  return undefined;
+}
+
+function beat(agentId: string, state: string, command = "", error = ""): void {
+  const m = BULLET.exec(command);
+  if (m) keys.set(agentId, `${m[1]}-b${m[2]}`);
+  const key = keys.get(agentId) ?? agentId;
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(join(DIR, `${key}.json`), JSON.stringify({ key, agentId, state, since: new Date().toISOString(), command: command.slice(0, 200), error: error.slice(0, 200) }));
+}
+
+const isWorker = (ctx: any) => ctx?.agent?.kind === "sub" && ctx?.agent?.name === "plan-worker";
+
+export default function (pi: any) {
+  pi.on("tool_call", async (event: any, ctx: any) => {
+    try {
+      if (!isWorker(ctx)) return;
+      const command = commandOf(event);
+      beat(ctx.agent.id, "tool", command);
+      const reason = blockReason(command);
+      if (reason) return { block: true, reason };
+    } catch { return; }
+  });
+  pi.on("tool_result", async (_e: any, ctx: any) => { try { if (isWorker(ctx)) beat(ctx.agent.id, "thinking"); } catch {} });
+  pi.on("auto_retry_start", async (e: any, ctx: any) => { try { if (isWorker(ctx)) beat(ctx.agent.id, "retrying", "", String(e?.errorMessage ?? "")); } catch {} });
+  pi.on("agent_end", async (_e: any, ctx: any) => { try { if (isWorker(ctx)) beat(ctx.agent.id, "ended"); } catch {} });
+}
