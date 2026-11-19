@@ -1,0 +1,94 @@
+# Factory doctrine
+
+How this software factory is built and tended. Read before changing the loop, adding a fence, or adding a role. Baseline numbers are from 2026-11-19.
+
+## 1. Two layers
+
+Steve Yegge's frame: a factory has a **mechanical layer** ("your merge queue and your CI/CD and all of your reviews and your loops ... Claude can build it for you in an afternoon. I don't think you should buy it") and a **grown layer**, the "entourage": a chief of staff plus long-running role agents, bespoke to the operator.
+
+Mechanical here, all in this repository and installed by `bun run sync`:
+
+| Piece | Where | Job |
+| --- | --- | --- |
+| `/plan-loop` | `.rulesync/commands/plan-loop.md` | Walks a committed checklist plan, three bullets in flight |
+| `plan-worker` | `.rulesync/subagents/plan-worker.md` | One bullet end to end: plan, build, one review, PR, land |
+| `factory` CLI | `src/factory/` | Deterministic nodes: `plan-lint`, `plan-state`, `pr-land`, `main-health`, `fuel`, `notify`, `risk`, `status`, `doctor`, `gc`, `scorecard`, `brief`, `adopt` |
+| `factory-guard` | `omp/extensions/factory-guard.ts` | Blocks `gh pr merge` and force-push in plan-workers; writes heartbeats |
+| `RULES.md` | `omp/RULES.md` | Git workflow and the low-risk lane for every session |
+
+Rule: when a step is deterministic, it is a `factory` subcommand with an exit code, not a paragraph in a prompt. Agents obey mechanical constraints (governors, quotas, gates), not appeals to common sense. Cursor's version: "constraints are more effective than instructions". Stripe's Minions interleave deterministic nodes with agent nodes; so does the loop.
+
+Grown: roles (section 5). Today there is exactly one, the chief of staff.
+
+## 2. Bottlenecks and their governors
+
+Speed moves the bottleneck downstream. Merged PRs per week (author:@me) went 16 → 91 → 55 → 74 → 92 → 53 → 268 → 8 → 41 (W39–W47 2026). The week after 268 was 8: the factory stalled on fuel and a red default branch, not on agents. Measure outcomes (green default branch, features a user can use), not outputs (PR count).
+
+| Bottleneck | Evidence (baseline) | Governor |
+| --- | --- | --- |
+| Fuel | One Claude Max 20x account; 7-day usage hit 100% twice in 30 days. 2026-11-07: a `429` with `retry-after` 11.4 h killed workers and orchestrator; cycle-54 work sat uncommitted for 12 days. | `factory fuel` stops the loop at 90% of any Claude window (`FACTORY_FUEL_STOP_PCT`), alerts, and prints the resume command. Workers that hit a limit pause instead of failing. Interrupted work is committed as a resume point. |
+| Validation | Santati rewrite plan 64: 37/37 bullets merged, then a smoke test found consumer boot, blank env and `.env` loading failures. Outcomes tracked the *Done when* lines. | `factory plan-lint` (E3) refuses bullets without *Done when*; the plan-authoring skill requires *Proof* and a demo bullet last; Tinderbox apps gate on a dev boot. |
+| Human queue | 5 open draft PRs (oldest 2026-10-11); "merge all open PRs" typed by hand. | Low-risk lane in `RULES.md`: deps/ci/tests/private docs PRs land after one review and green CI. The queue holds only taste decisions. |
+| Red default branch | ankusa: last 40 push `CI` runs 18 success, 13 failure, 9 cancelled; red after 16 of 46 merges; PR #150 merged 3m49s after opening, with no checks, then 4 jobs failed. | `factory pr-land` cannot merge without checks (exit 12), merges with `--match-head-commit`, then watches the default branch; the worker repairs once, then the loop stops the line. Preflight refuses a red default branch. |
+| Liveness | 10 archived "are we stuck?" prompts. | Heartbeats from `factory-guard`; `factory status` flags STALLED; `!factory status` in any session. |
+
+Fuel is the first constraint ("every problem is a fuel problem"): allocate intelligence, do not assume it is free. Cheap models do routine roles (brief on DeepSeek); Opus/Fable plan and review.
+
+## 3. Tending
+
+"Everything that you say becomes the word of law and they write it down ... append only record and nobody ever cleans it up." Over-fencing left Yegge's factory with "no legal work"; a newer model cut ~40% of it and reduced 100+ gates to 14.
+
+- `factory doctor`: read-only health (red branches, failing schedules, stale drafts, dirty or merged worktrees, failing launchd jobs, dead cron jobs, orphaned compose projects, disk, fuel, fence budget, unsynced installs).
+- `factory gc`: dry run by default; removes merged-clean worktrees and their branches, orphaned compose projects, old heartbeats, omp blobs. Never touches a dirty worktree.
+- Fence budget (`FENCES.md`): `RULES.md` ≤ 12 bullets, guard ≤ 4 block rules. A new fence deletes one or cites a dated incident.
+- **Delete before add.** The weekly retro must propose at least one deletion, and runs on a different model than daily work: an outside reader prunes better.
+- Quality is a budget, not a phase: "if you don't spend 40% of your effort on code quality, you end up spending 60%." Every loop PR is reviewed once inside the worker, where the code is written.
+- Heresies: a wrong belief written into a doc or prompt spreads and returns. When docs and agent files disagree, the agent file wins and the doc is fixed or deleted the same day.
+
+Baseline clutter: `local.upmarket.santati-autodeploy` failing every 60 s since 2026-10-17; 29 registered ankusa worktrees and 30+ stale `ci/*`, `probe/*`, `plan/*` refs; `~/.omp/agent/sessions` 3.1 GB; 76 Orca worktrees (33 never active, 22 idle >14 days).
+
+## 4. Taste
+
+Taste gets more valuable as output gets cheaper: Yegge's players rejected AI art, so direction, stories and roadmap stay human. The owner decides in exactly four places:
+
+1. **Plan approval.** Nothing runs until a plan is committed; the plan states what exists after the last bullet.
+2. **The taste file** (`docs/product/taste.md`, written by `/taste`): audience, voice, look, the "never" list, what needs the owner's eyes. Plans quote it; UI work reads it first.
+3. **The demo bullet.** The last bullet of every plan walks a user path and attaches evidence and five "a user can now" lines. The owner reviews this, not diffs.
+4. **The brief's Decide list.** At most three yes/no or A/B questions a day, each with evidence.
+
+Everything else is mechanical or delegated.
+
+## 5. Grown, not installed
+
+Yegge's factory is bespoke to his game ("the alien face hugger"); his roles carry predecessor notes and doctrine, which buys trust and saves tokens. Roles here are grown from repeated manual work.
+
+**Role rule.** A new long-running role is chartered only when the retro shows the same manual prompt at least three times in two weeks. Every role has a charter (`roles/<name>/CHARTER.md`) with authority limits and a log. A role whose output was not acted on for four weeks is retired.
+
+The first role, **chief of staff** (`roles/chief-of-staff/CHARTER.md`), exists because "are we stuck?" (10), stale drafts and red branches were already checked by hand. It is read-only and sends one brief a day.
+
+Candidates waiting on the rule: a CI-improver (spawned by hand twice), a plan author ("plan a plan-loop to…", ≥5).
+
+Tool roles:
+
+| Tool | Role |
+| --- | --- |
+| omp | Workers and the loop; extensions (`factory-guard`), rules, commands, agents. |
+| Orca | Cockpit: worktrees, terminals, schedules (brief, retro), phone access. |
+| Pi | The extension and rulesync substrate omp inherits; nothing separate to run. |
+| Hermes | Parked. Revive only when a role needs two-way chat or must act while this Mac is asleep. |
+
+## 6. Many projects
+
+New apps are born harnessed (Tinderbox): an agent map at the top of `AGENTS.md`, a `mise run check` gate that boots the app, per-worktree ports (`bin/worktree-env`), and `Checks are worktree-isolated: yes` so parallel workers do not share a lock. Existing repos join with `factory adopt <dir> --apply`, which registers them for status, doctor, brief and scorecard and reports what they lack.
+
+## 7. Sources
+
+- Yegge, "Software Factories: Escape from Trash Mountain", AI Engineer CODE, 2026-11-11: https://ai.engineer/code/2026/talks/steve-yegge
+- Yegge, "Inside Steve Yegge's Software Factory", re:cinq podcast, 2026-09-20: https://re-cinq.com/podcast/steve-yegge-software-factory
+- StrongDM, "Software Factories and the Agentic Moment", 2026-02-06: https://factory.strongdm.ai/ (cost caveat: https://simonwillison.net/2026/feb/7/software-factory/)
+- OpenAI, "Harness engineering", 2026-02-11: https://openai.com/index/harness-engineering/
+- Böckeler, "Harness engineering for coding agent users", 2026-04-02: https://martinfowler.com/articles/harness-engineering.html
+- Stripe, "Minions" part 2, 2026-02: https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2
+- Anthropic, "Effective harnesses for long-running agents" (2025-11-26) and "Building a C compiler with a team of parallel Claudes" (2026-02-05)
+- Cursor, "Scaling long-running autonomous coding" (2026-01-14) and "Towards self-driving codebases" (2026-02-05)
+- Shapiro, "The Five Levels", 2026-01-23: https://www.danshapiro.com/blog/2026/01/the-five-levels-from-spicy-autocomplete-to-the-software-factory/
