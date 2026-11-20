@@ -79,23 +79,26 @@ describe("redHours", () => {
   const success = run("CI", "success", "2026-11-19T03:00:00.000Z", "2026-11-19T03:10:00.000Z");
 
   test("a cancellation does not end the red gap", () => {
-    expect(redHours([fail, cancelled, success], NOW)).toBeCloseTo((7_200 - 300) / 3_600, 6);
+    expect(redHours([fail, cancelled, success], NOW, false)).toBeCloseTo((7_200 - 300) / 3_600, 6);
   });
 
-  test("a failure with no later success stays red until now", () => {
+  test("a failure with no later success counts until now only while the branch is red", () => {
     const soak = run("Soak", "failure", "2026-11-19T10:00:00.000Z", "2026-11-19T10:02:00.000Z");
-    expect(redHours([soak], NOW)).toBeCloseTo((7_200 - 120) / 3_600, 6);
+    expect(redHours([soak], NOW, true)).toBeCloseTo((7_200 - 120) / 3_600, 6);
+    expect(redHours([soak], NOW, false)).toBe(0);
   });
 
-  test("sums per workflow and ignores workflows that only ever cancel", () => {
+  test("overlapping red workflows count once; workflows that only ever cancel count nothing", () => {
     const runs = [
       fail,
       cancelled,
       success,
-      run("Soak", "failure", "2026-11-19T10:00:00.000Z", "2026-11-19T10:02:00.000Z"),
-      run("E2E", "cancelled", "2026-11-19T09:00:00.000Z", "2026-11-19T09:01:00.000Z"),
+      // E2E is red 01:30–02:30, inside CI's 01:05–03:00 gap.
+      run("E2E", "failure", "2026-11-19T01:20:00.000Z", "2026-11-19T01:30:00.000Z"),
+      run("E2E", "success", "2026-11-19T02:30:00.000Z", "2026-11-19T02:40:00.000Z"),
+      run("Nightly", "cancelled", "2026-11-19T09:00:00.000Z", "2026-11-19T09:01:00.000Z"),
     ];
-    expect(redHours(runs, NOW)).toBeCloseTo((6_900 + 7_080) / 3_600, 6);
+    expect(redHours(runs, NOW, false)).toBeCloseTo((7_200 - 300) / 3_600, 6);
   });
 });
 

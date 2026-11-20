@@ -13,6 +13,7 @@ import {
   runJson,
 } from "./ctx.ts";
 import { runDoctor } from "./doctor.ts";
+import { mainHealth } from "./land.ts";
 
 const DAY_MS = 86_400_000;
 const PLAN_LOOP_PREFIX = "Run the plan loop for the committed plan";
@@ -154,18 +155,20 @@ export function parseSession(text: string): SessionStats {
 }
 
 /**
- * Hours a default branch spent red: per workflow, the gap from a completed decisive failure to the
- * next success. Consecutive failures are one gap; cancellations do not end it; a workflow still red
- * at the end of the list counts until `nowMs`.
+ * Hours a default branch spent red: the union over workflows of the gaps from a completed decisive
+ * failure to that workflow's next success, so overlapping red workflows count once. Consecutive
+ * failures are one gap; cancellations do not end it. A workflow with no later success counts until
+ * `nowMs` only when the branch is red now (`stillRed`, from main-health); otherwise a rarely triggered
+ * workflow's old failure would count forever while main-health says green.
  */
-export function redHours(runs: RunRow[], nowMs: number): number {
+export function redHours(runs: RunRow[], nowMs: number, stillRed: boolean): number {
   const byWorkflow = new Map<string, RunRow[]>();
   for (const run of runs) {
     const list = byWorkflow.get(run.workflowName);
     if (list) list.push(run);
     else byWorkflow.set(run.workflowName, [run]);
   }
-  let redMs = 0;
+  const intervals: Array<[number, number]> = [];
   for (const list of byWorkflow.values()) {
     list.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
     let since: number | undefined;
@@ -173,15 +176,28 @@ export function redHours(runs: RunRow[], nowMs: number): number {
       if (run.status !== "completed") continue;
       if (run.conclusion === "success") {
         if (since !== undefined) {
-          redMs += Date.parse(run.createdAt) - since;
+          intervals.push([since, Date.parse(run.createdAt)]);
           since = undefined;
         }
       } else if (run.conclusion !== null && RED_CONCLUSIONS[run.conclusion] === true && since === undefined) {
         since = Date.parse(run.updatedAt);
       }
     }
-    if (since !== undefined) redMs += Math.max(0, nowMs - since);
+    if (since !== undefined && stillRed) intervals.push([since, nowMs]);
   }
+  intervals.sort((a, b) => a[0] - b[0]);
+  let redMs = 0;
+  let open: [number, number] | undefined;
+  for (const [start, end] of intervals) {
+    if (end <= start) continue;
+    if (open !== undefined && start <= open[1]) {
+      open[1] = Math.max(open[1], end);
+      continue;
+    }
+    if (open !== undefined) redMs += open[1] - open[0];
+    open = [start, end];
+  }
+  if (open !== undefined) redMs += open[1] - open[0];
   return redMs / 3_600_000;
 }
 
@@ -279,6 +295,7 @@ async function scoreRepo(
       { cwd: repo.root },
     )
   ).filter((run) => Date.parse(run.createdAt) >= window.cutoff);
+  const stillRed = (await mainHealth(ctx, repo)).verdict === "red";
   const scheduledRuns = (
     await runJson<RunRow[]>(
       ctx,
@@ -298,7 +315,7 @@ async function scoreRepo(
     failed: pushRuns.filter(
       (run) => run.status === "completed" && run.conclusion !== null && RED_CONCLUSIONS[run.conclusion] === true,
     ).length,
-    redHours: redHours(pushRuns, window.now),
+    redHours: redHours(pushRuns, window.now, stillRed),
     scheduled:
       scheduledRuns.length === 0
         ? null
