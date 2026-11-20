@@ -499,13 +499,9 @@ async function checkLaunchd(ctx: Ctx): Promise<Row[]> {
     if (label.code !== 0 || labelText === "") continue;
     if (labelText.startsWith("com.apple.") || labelText.startsWith("com.google.")) continue;
     const print = await ctx.exec("launchctl", ["print", `gui/${uid}/${labelText}`]);
+    // A plist left on disk after `launchctl bootout` is a deliberate stop, not clutter.
     if (print.code !== 0) {
-      rows.push(
-        warn(
-          `${labelText}: not loaded (${firstLine(print.stderr) || `exit ${print.code}`})`,
-          `launchctl print gui/${uid}/${labelText}`,
-        ),
-      );
+      rows.push(ok(`${labelText}: not loaded`));
       continue;
     }
     const exitCode = /last exit code = (\d+)/.exec(print.stdout)?.[1];
