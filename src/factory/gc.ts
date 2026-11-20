@@ -69,12 +69,22 @@ function emptyPlanLoopDirs(repoRoot: string, removed: string[]): string[] {
   });
 }
 
-function worktreeSteps(
+/** Ignored files (not directories) that removing the worktree deletes: `.env`, `.mise.local.toml`, … */
+async function ignoredFiles(ctx: Ctx, path: string): Promise<string[]> {
+  const r = await ctx.exec("git", ["-C", path, "status", "--porcelain", "--ignored=matching"]);
+  if (r.code !== 0) return [];
+  return r.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("!! ") && !line.endsWith("/"))
+    .map((line) => line.slice(3).replace(/^"(.*)"$/, "$1"));
+}
+
+async function worktreeSteps(
   ctx: Ctx,
   repo: GhRepo,
   worktrees: WorktreeAssessment[],
   orca: boolean,
-): { steps: GcStep[]; removed: string[] } {
+): Promise<{ steps: GcStep[]; removed: string[] }> {
   const steps: GcStep[] = [];
   const removed: string[] = [];
   const orcaRoot = join(ctx.paths.home, "orca", "workspaces");
@@ -82,10 +92,16 @@ function worktreeSteps(
     if (wt.dirtyPaths.length > 0 || wt.cls !== "merged-clean") continue;
     removed.push(wt.path);
     const branch = wt.branch ?? undefined;
+    const ignored = await ignoredFiles(ctx, wt.path);
+    const why = wt.mergedPr === null ? `no commits beyond origin/${repo.base}` : `merged PR #${wt.mergedPr.number}`;
+    const drops =
+      ignored.length === 0
+        ? ""
+        : `; deletes ignored ${ignored.slice(0, 3).join(", ")}${ignored.length > 3 ? ` +${ignored.length - 3}` : ""}`;
     if (orca && wt.path.startsWith(`${orcaRoot}/`)) {
       steps.push({
         kind: "orca-worktree-rm",
-        text: `remove worktree ${wt.path} (merged) via orca`,
+        text: `remove worktree ${wt.path} (${why}${drops}) via orca`,
         repo: repo.root,
         path: wt.path,
         branch,
@@ -93,7 +109,7 @@ function worktreeSteps(
     } else {
       steps.push({
         kind: "git-worktree-rm",
-        text: `remove worktree ${wt.path} (merged)`,
+        text: `remove worktree ${wt.path} (${why}${drops})`,
         repo: repo.root,
         path: wt.path,
         branch,
@@ -142,7 +158,7 @@ export async function planGc(ctx: Ctx, roots: string[]): Promise<GcPlan> {
         needsYou.push(`${wt.path} (${wt.dirtyPaths.length} uncommitted changes)`);
       }
     }
-    const planned = worktreeSteps(ctx, repo, worktrees, orca);
+    const planned = await worktreeSteps(ctx, repo, worktrees, orca);
     steps.push(...planned.steps);
     for (const loopDir of emptyPlanLoopDirs(repo.root, planned.removed)) {
       steps.push({ kind: "rmdir", text: `remove empty ${loopDir}`, path: loopDir });
