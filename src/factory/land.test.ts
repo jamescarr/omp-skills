@@ -70,6 +70,7 @@ function fakeCtx(routes: Route[], env: Record<string, string | undefined> = {}):
 /** Checkout and repository lookup routes; `pullRequestWorkflow` adds a PR-triggered workflow at origin/<head>. */
 function repoRoutes(pullRequestWorkflow = false): Route[] {
   const routes: Route[] = [
+    { match: matches("git", "-C", REPO, "rev-parse", "--verify"), result: ok("aaa111\n") },
     { match: matches("git", "-C", REPO, "rev-parse"), result: ok(`${REPO}\n`) },
     { match: matches("gh", "repo", "view"), result: ok(REPO_JSON) },
     { match: matches("git", "-C", REPO, "fetch"), result: ok("") },
@@ -329,6 +330,7 @@ describe("prLandCommand", () => {
 
   test("refuses a PR that is behind its base and fetches both branches by refspec", async () => {
     const ctx = fakeCtx([
+      { match: matches("git", "-C", REPO, "rev-parse", "--verify"), result: ok("aaa111\n") },
       { match: matches("git", "-C", REPO, "rev-parse"), result: ok(`${REPO}\n`) },
       { match: matches("gh", "repo", "view"), result: ok(REPO_JSON) },
       viewRoute([OPEN_PR]),
@@ -372,6 +374,30 @@ describe("prLandCommand", () => {
     expect(outcome.lines).toEqual(["LAND: merged https://github.com/o/r/pull/1 bbb222 main=none"]);
     expect(ctx.calls).toContain("gh pr merge 1 --squash --match-head-commit aaa111");
     expect(ctx.calls.some((call) => call.startsWith("gh run list"))).toBe(false);
+  });
+
+  test("waits for GitHub to report the pushed head before judging checks", async () => {
+    const ctx = fakeCtx([
+      ...repoRoutes(),
+      viewRoute([{ ...OPEN_PR, headRefOid: "old000" }, OPEN_PR, OPEN_PR, MERGED_PR]),
+      { match: matches("gh", "pr", "checks"), result: NO_CHECKS },
+      { match: matches("gh", "pr", "merge"), result: ok("") },
+    ]);
+    const outcome = await prLandCommand(["1", "--repo", REPO, "--no-main-watch"], ctx);
+    expect(outcome.code).toBe(0);
+    expect(ctx.calls).toContain("gh pr merge 1 --squash --match-head-commit aaa111");
+    expect(ctx.calls.some((call) => call.includes("old000"))).toBe(false);
+  });
+
+  test("gives up when the PR head never matches the pushed branch", async () => {
+    const ctx = fakeCtx([...repoRoutes(), viewRoute([{ ...OPEN_PR, headRefOid: "old000" }])]);
+    const outcome = await prLandCommand(["1", "--repo", REPO, "--appear-timeout", "30"], ctx);
+    expect(outcome.code).toBe(11);
+    expect(outcome.lines).toEqual([
+      "ERROR head PR reports old000, origin has aaa111",
+      "LAND: not-merged reason=behind",
+    ]);
+    expect(ctx.calls.some((call) => call.startsWith("gh pr checks"))).toBe(false);
   });
 
   test("gives up on pending checks at the checks timeout", async () => {

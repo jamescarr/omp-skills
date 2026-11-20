@@ -15,6 +15,7 @@ import {
 } from "./ctx.ts";
 
 const CHECKS_APPEAR_INTERVAL_MS = 10_000;
+const HEAD_SYNC_INTERVAL_MS = 10_000;
 const CHECKS_PENDING_INTERVAL_MS = 30_000;
 const MAIN_APPEAR_INTERVAL_MS = 10_000;
 const MAIN_PENDING_INTERVAL_MS = 30_000;
@@ -253,6 +254,13 @@ async function isAncestor(ctx: Ctx, root: string, ancestor: string, descendant: 
   throw new Fail(1, `git merge-base --is-ancestor: ${firstLine(result.stderr) || `exit ${result.code}`}`);
 }
 
+/** The sha `origin/<head>` points at after `fetchRefs`. */
+async function pushedHead(ctx: Ctx, root: string, head: string): Promise<string> {
+  const result = await ctx.exec("git", ["-C", root, "rev-parse", "--verify", `refs/remotes/origin/${head}`]);
+  if (result.code !== 0) throw new Fail(1, `git rev-parse origin/${head}: ${firstLine(result.stderr) || "missing"}`);
+  return result.stdout.trim();
+}
+
 /** True when any workflow at `origin/<head>` mentions the `pull_request` trigger. */
 async function expectsPullRequestChecks(ctx: Ctx, root: string, head: string): Promise<boolean> {
   const ref = `origin/${head}`;
@@ -393,6 +401,19 @@ async function land(ctx: Ctx, repo: GhRepo, pr: string, flags: LandFlags): Promi
 
   if (view.state !== "MERGED") {
     await fetchRefs(ctx, repo.root, view.headRefName, base);
+    // Right after `git push` GitHub can still report the previous head (and its checks); wait until it catches up.
+    let pushed = await pushedHead(ctx, repo.root, view.headRefName);
+    const syncDeadline = ctx.now() + flags.appearTimeoutMs;
+    while (pushed !== view.headRefOid && ctx.now() + HEAD_SYNC_INTERVAL_MS <= syncDeadline) {
+      ctx.progress(`pr-land: PR head ${view.headRefOid.slice(0, 7)} lags pushed ${pushed.slice(0, 7)}; waiting`);
+      await ctx.sleep(HEAD_SYNC_INTERVAL_MS);
+      view = await prView(ctx, repo.root, pr);
+      await fetchRefs(ctx, repo.root, view.headRefName, base);
+      pushed = await pushedHead(ctx, repo.root, view.headRefName);
+    }
+    if (pushed !== view.headRefOid) {
+      return notMerged(pr, 11, "behind", view.url, [`ERROR head PR reports ${view.headRefOid}, origin has ${pushed}`]);
+    }
     if (!(await isAncestor(ctx, repo.root, `origin/${base}`, view.headRefOid))) {
       return notMerged(pr, 11, "behind", view.url);
     }
