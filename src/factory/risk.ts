@@ -1,4 +1,4 @@
-import { type Command, type Ctx, type Outcome, ghRepo, parseCommandArgs, runJson } from "./ctx.ts";
+import { type Command, type Ctx, type Outcome, ghRepo, parseCommandArgs, run } from "./ctx.ts";
 
 /** What `factory risk` decided about one PR's files. */
 export interface RiskReport {
@@ -76,16 +76,33 @@ export const riskCommand: Command = async (args, ctx): Promise<Outcome> => {
   const { positionals, values } = parseCommandArgs(args, USAGE, { repo: { type: "string" } }, { min: 1, max: 1 });
   const pr = positionals[0] ?? "";
   const repo = await ghRepo(ctx, typeof values.repo === "string" ? values.repo : undefined);
-  const view = await runJson<{ files?: Array<{ path?: unknown }> }>(
-    ctx,
-    "gh",
-    ["pr", "view", pr, "--json", "files"],
-    { cwd: repo.root },
-  );
-  const files = (view.files ?? []).map((file) => file.path).filter((path): path is string => typeof path === "string");
+  const files = await prFiles(ctx, repo.root, repo.nameWithOwner, pr);
   const report = classifyFiles(files, repo.isPrivate);
   const line = report.lowRisk
     ? `RISK: low-risk classes=${report.classes.join(",")}`
     : `RISK: needs-human ${report.offending.slice(0, 5).join(" ") || "(no files)"}`;
   return { code: report.lowRisk ? 0 : 40, lines: [line], json: { pr, ...report } };
 };
+
+/**
+ * Every path the PR touches, paginated (`gh pr view --json files` stops at 100), including the old path of
+ * a rename so that moving `lib/x.ex` to `test/x.ex` is judged by both ends.
+ */
+async function prFiles(ctx: Ctx, root: string, nameWithOwner: string, pr: string): Promise<string[]> {
+  const number = /^\d+$/.test(pr)
+    ? pr
+    : (await run(ctx, "gh", ["pr", "view", pr, "--json", "number", "-q", ".number"], { cwd: root })).trim();
+  const out = await run(
+    ctx,
+    "gh",
+    [
+      "api",
+      `repos/${nameWithOwner}/pulls/${number}/files`,
+      "--paginate",
+      "--jq",
+      ".[] | .filename, (.previous_filename // empty)",
+    ],
+    { cwd: root },
+  );
+  return [...new Set(out.split("\n").filter((path) => path !== ""))];
+}

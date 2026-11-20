@@ -16,7 +16,7 @@ interface Call {
   cwd?: string;
 }
 
-/** A ctx whose git and gh answers describe one PR in one repo. */
+/** A ctx whose git and gh answers describe one PR in one repo; `files` is the API's path-per-line output. */
 async function commandCtx(opts: { isPrivate: boolean; files: string[] }): Promise<{ ctx: Ctx; seen: Call[] }> {
   const home = await mkdtemp(join(tmpdir(), "factory-risk-"));
   tempDirs.push(home);
@@ -29,8 +29,8 @@ async function commandCtx(opts: { isPrivate: boolean; files: string[] }): Promis
       const repo = { nameWithOwner: "me/app", defaultBranchRef: { name: "main" }, isPrivate: opts.isPrivate };
       return { code: 0, stdout: JSON.stringify(repo), stderr: "" };
     }
-    if (cmd === "gh" && args[0] === "pr") {
-      return { code: 0, stdout: JSON.stringify({ files: opts.files.map((path) => ({ path })) }), stderr: "" };
+    if (cmd === "gh" && args[0] === "api") {
+      return { code: 0, stdout: opts.files.map((path) => `${path}\n`).join(""), stderr: "" };
     }
     return { code: 127, stdout: "", stderr: `unstubbed: ${[cmd, ...args].join(" ")}` };
   };
@@ -132,9 +132,16 @@ describe("riskCommand", () => {
     const outcome = await riskCommand(["12"], ctx);
     expect(outcome.code).toBe(0);
     expect(outcome.lines).toEqual(["RISK: low-risk classes=ci,docs"]);
-    const prView = seen.find((call) => call.argv[1] === "pr");
-    expect(prView?.argv).toEqual(["gh", "pr", "view", "12", "--json", "files"]);
-    expect(prView?.cwd).toBe(join(ctx.paths.home, "app"));
+    const filesCall = seen.find((call) => call.argv[1] === "api");
+    expect(filesCall?.argv).toEqual([
+      "gh",
+      "api",
+      "repos/me/app/pulls/12/files",
+      "--paginate",
+      "--jq",
+      ".[] | .filename, (.previous_filename // empty)",
+    ]);
+    expect(filesCall?.cwd).toBe(join(ctx.paths.home, "app"));
   });
 
   test("prints at most five offending paths and exits 40", async () => {
@@ -150,5 +157,13 @@ describe("riskCommand", () => {
     const outcome = await riskCommand(["7"], ctx);
     expect(outcome.code).toBe(40);
     expect(outcome.lines).toEqual(["RISK: needs-human (no files)"]);
+  });
+
+  test("a rename out of app code is judged by its old path too", async () => {
+    // The API lists test/app_test.exs (filename) and lib/app.ex (previous_filename) for one rename.
+    const { ctx } = await commandCtx({ isPrivate: true, files: ["test/app_test.exs", "lib/app.ex"] });
+    const outcome = await riskCommand(["9"], ctx);
+    expect(outcome.code).toBe(40);
+    expect(outcome.lines).toEqual(["RISK: needs-human lib/app.ex"]);
   });
 });
