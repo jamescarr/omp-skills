@@ -21,8 +21,6 @@ const MAIN_APPEAR_INTERVAL_MS = 10_000;
 const MAIN_PENDING_INTERVAL_MS = 30_000;
 const MAIN_HEALTH_INTERVAL_MS = 30_000;
 const MAIN_HEALTH_WAIT_MS = 3_600_000;
-/** A push run created up to a minute before `mergedAt` still tests the merge commit. */
-const MERGE_CLOCK_SKEW_MS = 60_000;
 
 const PR_FIELDS = "number,url,state,isDraft,isCrossRepository,headRefName,headRefOid,baseRefName,mergedAt,mergeCommit";
 const CHECK_FIELDS = "name,bucket,state,link,workflow";
@@ -168,29 +166,39 @@ export async function mainHealth(ctx: Ctx, repo: GhRepo, settle = false): Promis
 }
 
 export interface MainWatchRuns {
-  /** Per workflow, the oldest decisive run after the merge. */
+  /** Per workflow that ran for the merge commit, the run that answers for it. */
   decisive: RunRow[];
-  /** Workflows with no decisive run yet. */
+  /** Workflows with no answer yet. */
   waiting: string[];
 }
 
-/** Push runs a merge can be credited to: created at or after `mergedAt - 60 s`. */
-export function runsSinceMerge(runs: RunRow[], mergedAtMs: number): RunRow[] {
-  const cutoff = mergedAtMs - MERGE_CLOCK_SKEW_MS;
-  return runs.filter((run) => createdAtMs(run) >= cutoff);
-}
-
 /**
- * Per workflow, the OLDEST decisive run after a merge: the first real answer for that merge.
- * Pass runs already filtered by `runsSinceMerge`.
+ * Judge a merge by the push runs of its own merge commit (`headSha === mergeSha`), never by an earlier
+ * merge's runs: per workflow, the oldest decisive run for the merge commit; while one is unfinished, wait.
+ * When every run for the merge commit was cancelled or skipped (superseded by a newer push), the oldest
+ * decisive run created after them answers instead, since that newer commit contains the merge. Workflows
+ * that did not run for the merge commit (path filters) take no part.
  */
-export function decisiveMainRuns(runs: RunRow[]): MainWatchRuns {
+export function decisiveMainRuns(runs: RunRow[], mergeSha: string): MainWatchRuns {
   const decisive: RunRow[] = [];
   const waiting: string[] = [];
   for (const group of byWorkflow(runs)) {
-    const pick = pickDecisive(group.runs, "oldest");
-    if (pick === undefined) waiting.push(group.workflow);
-    else decisive.push(pick);
+    const mine = group.runs.filter((run) => run.headSha === mergeSha);
+    if (mine.length === 0) continue;
+    const pick = pickDecisive(mine, "oldest");
+    if (pick !== undefined) {
+      decisive.push(pick);
+      continue;
+    }
+    if (mine.some((run) => run.status !== "completed")) {
+      waiting.push(group.workflow);
+      continue;
+    }
+    const lastMine = Math.max(...mine.map(createdAtMs));
+    const later = group.runs.filter((run) => createdAtMs(run) > lastMine);
+    const next = pickDecisive(later, "oldest");
+    if (next !== undefined) decisive.push(next);
+    else if (later.some((run) => run.status !== "completed")) waiting.push(group.workflow);
   }
   return { decisive, waiting };
 }
@@ -327,27 +335,28 @@ async function failedCheckLogs(ctx: Ctx, root: string, pr: string, failed: Check
   return lines;
 }
 
-/** Step 6: wait for the push runs the merge triggered, then judge the oldest decisive run per workflow. */
+/** Step 6: wait for the push runs of the merge commit, then judge the oldest decisive run per workflow. */
 async function watchMain(
   ctx: Ctx,
   root: string,
   base: string,
-  mergedAtMs: number,
+  mergeSha: string,
   flags: LandFlags,
 ): Promise<MainWatch> {
-  let runs = runsSinceMerge(await listPushRuns(ctx, root, base), mergedAtMs);
-  if (runs.length === 0) {
+  const appeared = (rows: RunRow[]) => rows.some((run) => run.headSha === mergeSha);
+  let runs = await listPushRuns(ctx, root, base);
+  if (!appeared(runs)) {
     const deadline = ctx.now() + flags.appearTimeoutMs;
-    while (runs.length === 0 && ctx.now() + MAIN_APPEAR_INTERVAL_MS <= deadline) {
-      ctx.progress(`pr-land: waiting for ${base} push runs to appear`);
+    while (!appeared(runs) && ctx.now() + MAIN_APPEAR_INTERVAL_MS <= deadline) {
+      ctx.progress(`pr-land: waiting for ${base} push runs of ${mergeSha.slice(0, 7)} to appear`);
       await ctx.sleep(MAIN_APPEAR_INTERVAL_MS);
-      runs = runsSinceMerge(await listPushRuns(ctx, root, base), mergedAtMs);
+      runs = await listPushRuns(ctx, root, base);
     }
-    if (runs.length === 0) return { main: "none", errors: [] };
+    if (!appeared(runs)) return { main: "none", errors: [] };
   }
   const deadline = ctx.now() + flags.mainTimeoutMs;
   for (;;) {
-    const watch = decisiveMainRuns(runs);
+    const watch = decisiveMainRuns(runs, mergeSha);
     if (watch.waiting.length === 0) {
       const red = watch.decisive.filter(isRedRun);
       if (red.length === 0) return { main: "green", errors: [] };
@@ -356,7 +365,7 @@ async function watchMain(
     if (ctx.now() + MAIN_PENDING_INTERVAL_MS > deadline) return { main: "pending", errors: [] };
     ctx.progress(`pr-land: waiting for ${base} runs of ${watch.waiting.join(", ")}`);
     await ctx.sleep(MAIN_PENDING_INTERVAL_MS);
-    runs = runsSinceMerge(await listPushRuns(ctx, root, base), mergedAtMs);
+    runs = await listPushRuns(ctx, root, base);
   }
 }
 
@@ -472,8 +481,7 @@ async function land(ctx: Ctx, repo: GhRepo, pr: string, flags: LandFlags): Promi
   const mergeSha = view.mergeCommit?.oid;
   if (mergeSha === undefined) throw new Fail(1, `PR ${pr} is merged but gh reported no merge commit`);
   if (flags.noMainWatch) return mergedOutcome(pr, view.url, mergeSha, "none");
-  const mergedAtMs = view.mergedAt === null ? ctx.now() : Date.parse(view.mergedAt);
-  const watch = await watchMain(ctx, repo.root, base, mergedAtMs, flags);
+  const watch = await watchMain(ctx, repo.root, base, mergeSha, flags);
   return mergedOutcome(pr, view.url, mergeSha, watch.main, watch.errors);
 }
 

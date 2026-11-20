@@ -12,7 +12,6 @@ import {
   mainHealth,
   mainHealthCommand,
   prLandCommand,
-  runsSinceMerge,
   summarizePushRuns,
 } from "./land.ts";
 
@@ -205,27 +204,30 @@ describe("summarizePushRuns", () => {
 });
 
 describe("decisiveMainRuns", () => {
-  test("takes the oldest decisive run per workflow and waits for the rest", () => {
+  test("judges the merge by its own merge commit, not an earlier merge's run a few seconds before", () => {
+    // V2(e): the previous merge's green run started 34 s before this merge; this merge's run failed.
     const runs = [
-      run({ databaseId: 10, createdAt: "2026-11-19T12:00:00Z", conclusion: "cancelled" }),
-      run({ databaseId: 11, createdAt: "2026-11-19T12:00:20Z", conclusion: "failure" }),
-      run({ databaseId: 12, createdAt: "2026-11-19T12:09:00Z", conclusion: "success" }),
-      run({ databaseId: 20, workflowName: "Docs", status: "in_progress", conclusion: null }),
+      run({ databaseId: 1, createdAt: "2026-11-20T04:29:58Z", headSha: "prev", conclusion: "success" }),
+      run({ databaseId: 2, createdAt: "2026-11-20T04:30:32Z", headSha: "mine", conclusion: "failure" }),
     ];
-    const watch = decisiveMainRuns(runs);
-    expect(watch.decisive.map((row) => row.databaseId)).toEqual([11]);
-    expect(watch.waiting).toEqual(["Docs"]);
+    expect(decisiveMainRuns(runs, "mine").decisive.map((row) => row.databaseId)).toEqual([2]);
   });
 
-  test("ignores runs created before mergedAt minus a minute", () => {
-    const mergedAt = Date.parse("2026-11-19T12:00:00Z");
+  test("waits while the merge commit's run is unfinished; ignores workflows it did not trigger", () => {
     const runs = [
-      run({ databaseId: 1, createdAt: "2026-11-19T11:58:00Z" }),
-      run({ databaseId: 2, createdAt: "2026-11-19T11:59:10Z" }),
-      run({ databaseId: 3, createdAt: "2026-11-19T12:00:30Z" }),
+      run({ databaseId: 1, headSha: "mine", status: "in_progress", conclusion: null }),
+      run({ databaseId: 2, workflowName: "Docs", headSha: "prev", conclusion: "failure" }),
     ];
-    expect(runsSinceMerge(runs, mergedAt).map((row) => row.databaseId)).toEqual([2, 3]);
-    expect(decisiveMainRuns(runsSinceMerge(runs, mergedAt)).decisive.map((row) => row.databaseId)).toEqual([2]);
+    expect(decisiveMainRuns(runs, "mine")).toEqual({ decisive: [], waiting: ["CI"] });
+  });
+
+  test("a merge commit run cancelled by a newer push is answered by the next decisive run", () => {
+    const runs = [
+      run({ databaseId: 10, createdAt: "2026-11-19T12:00:00Z", headSha: "mine", conclusion: "cancelled" }),
+      run({ databaseId: 11, createdAt: "2026-11-19T12:00:20Z", headSha: "next", conclusion: "failure" }),
+      run({ databaseId: 12, createdAt: "2026-11-19T12:09:00Z", headSha: "later", conclusion: "success" }),
+    ];
+    expect(decisiveMainRuns(runs, "mine").decisive.map((row) => row.databaseId)).toEqual([11]);
   });
 });
 
@@ -421,7 +423,10 @@ describe("prLandCommand", () => {
       {
         match: matches("gh", "run", "list"),
         result: ok(
-          JSON.stringify([run({ databaseId: 9, conclusion: "failure", createdAt: "2026-11-19T12:00:20Z" })]),
+          JSON.stringify([
+            run({ databaseId: 8, headSha: "aaa000", conclusion: "success", createdAt: "2026-11-19T11:59:40Z" }),
+            run({ databaseId: 9, headSha: "bbb222", conclusion: "failure", createdAt: "2026-11-19T12:00:20Z" }),
+          ]),
         ),
       },
     ]);
