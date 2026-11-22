@@ -1,0 +1,302 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { basename, isAbsolute, relative, resolve } from "node:path";
+import {
+  type Command,
+  type Ctx,
+  expandHome,
+  ghRepo,
+  parseCommandArgs,
+  resolveDir,
+  run,
+  runJson,
+  UsageError,
+} from "./ctx.ts";
+
+const BULLET_LINE = /^\s*[-*] \[([ xX])\] (.*)$/;
+const HEADING_LINE = /^#{1,6}\s/;
+/** `(after: 2, 5)` — the only ordering `/plan-loop` reads. */
+const AFTER_TAG = /\(\s*after:\s*([\d,\s]*)\)/i;
+const DONE_WHEN = /done when/i;
+const ACCEPT_HEADING = /^#{2,4}\s+(\d+)\.\s/;
+
+export interface Bullet {
+  /** 1-based position in file order. */
+  n: number;
+  /** Bullet text with the `(after: …)` tag removed. */
+  text: string;
+  checked: boolean;
+  /** Bullet ordinals this bullet waits for. */
+  after: number[];
+  /** Bullet line plus the following lines, up to the next bullet, heading or EOF. */
+  block: string;
+}
+
+export type BulletState =
+  | "done"
+  | "ready"
+  | "waiting"
+  | "blocked: bad after tag"
+  | `blocked: depends on ${number}`;
+
+export interface StatedBullet extends Bullet {
+  state: BulletState;
+}
+
+export interface PlanProblem {
+  code: "E1" | "E2" | "E3" | "E4";
+  /** 0 when the problem is not about a single bullet (E1, E4). */
+  bullet: number;
+  message: string;
+}
+
+/** Checklist bullets with their blocks, numbered 1..N in file order. */
+export function parsePlan(content: string): Bullet[] {
+  const bullets: Bullet[] = [];
+  let open: { bullet: Bullet; lines: string[] } | undefined;
+  const close = (): void => {
+    if (open) open.bullet.block = open.lines.join("\n");
+    open = undefined;
+  };
+  for (const line of content.split("\n")) {
+    const match = BULLET_LINE.exec(line);
+    if (match) {
+      close();
+      const raw = match[2] ?? "";
+      const tag = AFTER_TAG.exec(raw);
+      const bullet: Bullet = {
+        n: bullets.length + 1,
+        text: (tag ? raw.replace(AFTER_TAG, "") : raw).replace(/\s+/g, " ").trim(),
+        checked: (match[1] ?? "").toLowerCase() === "x",
+        after: tag ? (tag[1] ?? "").split(/[,\s]+/).filter((part) => /^\d+$/.test(part)).map(Number) : [],
+        block: "",
+      };
+      bullets.push(bullet);
+      open = { bullet, lines: [line] };
+      continue;
+    }
+    if (HEADING_LINE.test(line)) close();
+    else open?.lines.push(line);
+  }
+  close();
+  return bullets;
+}
+
+function reaches(byN: Map<number, Bullet>, from: Bullet, target: number): boolean {
+  const seen = new Set<number>();
+  const stack = [...from.after];
+  for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
+    if (n === target) return true;
+    if (seen.has(n)) continue;
+    seen.add(n);
+    const next = byN.get(n);
+    if (next) stack.push(...next.after);
+  }
+  return false;
+}
+
+/** Bullets whose `after` list cannot be resolved, with the reason (the E2 set). */
+export function afterProblems(bullets: Bullet[]): Map<number, string> {
+  const byN = new Map(bullets.map((bullet) => [bullet.n, bullet]));
+  const problems = new Map<number, string>();
+  const add = (n: number, message: string): void => {
+    if (!problems.has(n)) problems.set(n, message);
+  };
+  for (const bullet of bullets) {
+    for (const after of bullet.after) {
+      if (after === bullet.n) add(bullet.n, "the after tag names the bullet itself");
+      else if (!byN.has(after)) add(bullet.n, `after ${after} is not a bullet`);
+    }
+  }
+  for (const bullet of bullets) {
+    if (problems.has(bullet.n)) continue;
+    if (reaches(byN, bullet, bullet.n)) add(bullet.n, "the after chain loops back to this bullet");
+  }
+  return problems;
+}
+
+/** Every bullet with its state; `blocked` propagates through `after` chains. */
+export function bulletStates(bullets: Bullet[]): StatedBullet[] {
+  const problems = afterProblems(bullets);
+  const byN = new Map(bullets.map((bullet) => [bullet.n, bullet]));
+  const states = new Map<number, BulletState>();
+  const stateOf = (n: number): BulletState => {
+    const known = states.get(n);
+    if (known !== undefined) return known;
+    const bullet = byN.get(n);
+    if (bullet === undefined) return "blocked: bad after tag";
+    let state: BulletState;
+    if (bullet.checked) state = "done";
+    else if (problems.has(n)) state = "blocked: bad after tag";
+    else {
+      const prereqs = [...bullet.after].sort((a, b) => a - b);
+      const blocked = prereqs.find((prereq) => stateOf(prereq).startsWith("blocked"));
+      if (blocked !== undefined) state = `blocked: depends on ${blocked}`;
+      else if (prereqs.some((prereq) => stateOf(prereq) !== "done")) state = "waiting";
+      else state = "ready";
+    }
+    states.set(n, state);
+    return state;
+  };
+  return bullets.map((bullet) => ({ ...bullet, state: stateOf(bullet.n) }));
+}
+
+/** Lint errors in file order; an empty list means `/plan-loop` may walk the plan. */
+export function lintPlan(content: string): PlanProblem[] {
+  const bullets = parsePlan(content);
+  if (bullets.length === 0) return [{ code: "E1", bullet: 0, message: "no checklist bullets (`- [ ] …`) found" }];
+  const problems: PlanProblem[] = [];
+  for (const [bullet, message] of afterProblems(bullets)) problems.push({ code: "E2", bullet, message });
+  const accepted = new Set<number>();
+  for (const line of content.split("\n")) {
+    const heading = ACCEPT_HEADING.exec(line);
+    if (heading?.[1] !== undefined) accepted.add(Number(heading[1]));
+  }
+  for (const bullet of bullets) {
+    if (bullet.checked || DONE_WHEN.test(bullet.block) || accepted.has(bullet.n)) continue;
+    problems.push({
+      code: "E3",
+      bullet: bullet.n,
+      message: 'no *Done when:* line in the bullet and no "### <n>. " heading for it',
+    });
+  }
+  return problems.sort((a, b) => a.bullet - b.bullet);
+}
+
+/** `plan/<plan file stem>-b<n>`, shared with `plan-worker`. */
+export function bulletBranch(plan: string, n: number): string {
+  return `plan/${basename(plan).replace(/\.[^.]*$/, "")}-b${n}`;
+}
+
+/** `<root>/../<basename root>.plan-loop/b<n>`, shared with `plan-worker`. */
+export function worktreePath(root: string, n: number): string {
+  return resolve(root, "..", `${basename(root)}.plan-loop`, `b${n}`);
+}
+
+function repoRelative(root: string, plan: string, ctx: Ctx): string {
+  const expanded = expandHome(plan, ctx.paths.home);
+  return isAbsolute(expanded) ? relative(root, expanded) : expanded.replace(/^\.\//, "");
+}
+
+function firstLine(text: string): string {
+  return text.trim().split("\n")[0] ?? "";
+}
+
+function formatProblem(problem: PlanProblem): string {
+  const where = problem.bullet === 0 ? "" : ` bullet ${problem.bullet}`;
+  return `LINT: error ${problem.code}${where}: ${problem.message}`;
+}
+
+export const planLintCommand: Command = async (args, ctx) => {
+  const usage = "usage: factory plan-lint <plan> [--committed] [--repo <dir>]";
+  const { positionals, values } = parseCommandArgs(
+    args,
+    usage,
+    { committed: { type: "boolean" }, repo: { type: "string" } },
+    { min: 1, max: 1 },
+  );
+  const planArg = positionals[0];
+  if (planArg === undefined) throw new UsageError(usage);
+  let plan = planArg;
+  let base: string | undefined;
+  let content: string;
+  if (values.committed === true) {
+    const repo = await ghRepo(ctx, typeof values.repo === "string" ? values.repo : undefined);
+    base = repo.base;
+    plan = repoRelative(repo.root, planArg, ctx);
+    await run(ctx, "git", ["-C", repo.root, "fetch", "origin"]);
+    const show = await ctx.exec("git", ["-C", repo.root, "show", `origin/${repo.base}:${plan}`]);
+    if (show.code !== 0) {
+      const message = `git show origin/${repo.base}:${plan} failed: ${firstLine(show.stderr)}`;
+      const problem: PlanProblem = { code: "E4", bullet: 0, message };
+      const json = { plan, base: base ?? null, total: 0, done: 0, errors: [problem] };
+      return { code: 4, lines: [formatProblem(problem)], json };
+    }
+    content = show.stdout;
+  } else {
+    const path = resolveDir(ctx, planArg);
+    if (!existsSync(path)) throw new UsageError(`plan not found: ${path}\n${usage}`);
+    content = readFileSync(path, "utf8");
+  }
+  const bullets = parsePlan(content);
+  const done = bullets.filter((bullet) => bullet.checked).length;
+  const problems = lintPlan(content);
+  const json = { plan, base: base ?? null, total: bullets.length, done, errors: problems };
+  if (problems.length > 0) return { code: 4, lines: problems.map(formatProblem), json };
+  return { code: 0, lines: [`LINT: ok ${bullets.length} bullets (${done} done)`], json };
+};
+
+export interface PlanBulletReport {
+  n: number;
+  text: string;
+  checked: boolean;
+  after: number[];
+  state: BulletState;
+  branch: string;
+  worktree: { path: string; exists: boolean; dirty: boolean };
+  pr: { number: number; url: string } | null;
+}
+
+export interface PlanStateReport {
+  base: string;
+  plan: string;
+  total: number;
+  done: number;
+  bullets: PlanBulletReport[];
+}
+
+function renderTable(rows: PlanBulletReport[]): string[] {
+  const header = ["#", "state", "pr", "text"];
+  const cells = rows.map((row) => [String(row.n), row.state, row.pr ? `#${row.pr.number}` : "-", row.text]);
+  const widths = header.map((_, i) => Math.max(header[i]?.length ?? 0, ...cells.map((cell) => cell[i]?.length ?? 0)));
+  return [header, ...cells].map((line) =>
+    line.map((cell, i) => (i === line.length - 1 ? cell : cell.padEnd(widths[i] ?? 0))).join("  "),
+  );
+}
+
+export const planStateCommand: Command = async (args, ctx) => {
+  const usage = "usage: factory plan-state <plan> [--repo <dir>]";
+  const { positionals, values } = parseCommandArgs(args, usage, { repo: { type: "string" } }, { min: 1, max: 1 });
+  const planArg = positionals[0];
+  if (planArg === undefined) throw new UsageError(usage);
+  const repo = await ghRepo(ctx, typeof values.repo === "string" ? values.repo : undefined);
+  const plan = repoRelative(repo.root, planArg, ctx);
+  await run(ctx, "git", ["-C", repo.root, "fetch", "origin"]);
+  const show = await ctx.exec("git", ["-C", repo.root, "show", `origin/${repo.base}:${plan}`]);
+  if (show.code !== 0) {
+    const line = `PLAN: ${plan} is not on origin/${repo.base}: ${firstLine(show.stderr)}`;
+    return { code: 3, lines: [line], json: { error: line, code: 3, base: repo.base, plan } };
+  }
+  const openPrs = await runJson<Array<{ number: number; url: string; headRefName: string }>>(
+    ctx,
+    "gh",
+    ["pr", "list", "--state", "open", "--json", "number,url,headRefName", "--limit", "200"],
+    { cwd: repo.root },
+  );
+  const prByBranch = new Map(openPrs.map((pr) => [pr.headRefName, { number: pr.number, url: pr.url }]));
+  const bullets: PlanBulletReport[] = [];
+  for (const bullet of bulletStates(parsePlan(show.stdout))) {
+    const branch = bulletBranch(plan, bullet.n);
+    const path = worktreePath(repo.root, bullet.n);
+    let exists = false;
+    try {
+      exists = statSync(path).isDirectory();
+    } catch {
+      // no worktree for this bullet yet
+    }
+    const dirty = exists && (await ctx.exec("git", ["-C", path, "status", "--porcelain"])).stdout.trim() !== "";
+    bullets.push({
+      n: bullet.n,
+      text: bullet.text,
+      checked: bullet.checked,
+      after: bullet.after,
+      state: bullet.state,
+      branch,
+      worktree: { path, exists, dirty },
+      pr: prByBranch.get(branch) ?? null,
+    });
+  }
+  const done = bullets.filter((bullet) => bullet.checked).length;
+  const ready = bullets.filter((bullet) => bullet.state === "ready").length;
+  const json: PlanStateReport = { base: repo.base, plan, total: bullets.length, done, bullets };
+  return { code: 0, lines: [...renderTable(bullets), `PLAN: ${done}/${bullets.length} done, ${ready} ready`], json };
+};

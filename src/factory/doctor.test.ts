@@ -1,0 +1,98 @@
+import { expect, test } from "bun:test";
+import {
+  type WorktreeFacts,
+  classifyWorktree,
+  dirtyPaths,
+  failingLineCount,
+  logIsFailing,
+  parseWorktrees,
+} from "./doctor.ts";
+
+const DAY = 86_400_000;
+
+function facts(overrides: Partial<WorktreeFacts> = {}): WorktreeFacts {
+  return {
+    repo: "/repo",
+    path: "/repo.plan-loop/b1",
+    branch: "plan/x-b1",
+    tip: "abc",
+    dirty: 0,
+    newestDirtyAgeMs: null,
+    lastCommitAgeMs: DAY,
+    mergedHeadOids: [],
+    commitsBeyondBase: 3,
+    ...overrides,
+  };
+}
+
+test("the launchd log heuristic counts only the last 20 lines", () => {
+  const oldFailures = Array.from({ length: 15 }, () => "error: cluster unreachable");
+  const nineRecent = Array.from({ length: 9 }, () => "failed: boom");
+  const quiet = Array.from({ length: 11 }, () => "ok");
+  const lines = [...oldFailures, ...nineRecent, ...quiet];
+
+  expect(failingLineCount(lines)).toBe(9);
+  expect(logIsFailing(lines)).toBe(false);
+  expect(logIsFailing([...oldFailures, "failed: ten", ...nineRecent, ...quiet.slice(1)])).toBe(true);
+  expect(logIsFailing(["not known", ...Array.from({ length: 25 }, () => "ok")])).toBe(false);
+});
+
+test("a dirty worktree is only stale once its newest change is over a week old", () => {
+  const stale = classifyWorktree(facts({ dirty: 2, newestDirtyAgeMs: 8 * DAY, lastCommitAgeMs: 20 * DAY }));
+  expect(stale.cls).toBe("dirty-stale");
+  expect(stale.severity).toBe("fail");
+  expect(stale.summary).toContain("2 uncommitted changes");
+  expect(stale.fix).toContain("git -C /repo.plan-loop/b1 add -A");
+
+  const fresh = classifyWorktree(facts({ dirty: 1, newestDirtyAgeMs: DAY }));
+  expect(fresh.cls).toBe("active");
+  expect(fresh.severity).toBe("ok");
+});
+
+test("a clean worktree is merged-clean only when the merged PR is its tip or it holds nothing extra", () => {
+  const sameTip = classifyWorktree(facts({ mergedHeadOids: ["abc"], lastCommitAgeMs: 30 * DAY }));
+  expect(sameTip.cls).toBe("merged-clean");
+  expect(sameTip.severity).toBe("warn");
+  expect(sameTip.fix).toBe("factory gc --apply");
+
+  const nothingExtra = classifyWorktree(facts({ mergedHeadOids: ["other"], commitsBeyondBase: 0 }));
+  expect(nothingExtra.cls).toBe("merged-clean");
+
+  const differentTip = classifyWorktree(facts({ mergedHeadOids: ["other"], commitsBeyondBase: 2 }));
+  expect(differentTip.cls).toBe("active");
+
+  const mergedButDirty = classifyWorktree(facts({ dirty: 1, newestDirtyAgeMs: DAY, mergedHeadOids: ["abc"] }));
+  expect(mergedButDirty.cls).toBe("active");
+});
+
+test("an idle worktree is reported with the command that removes it", () => {
+  const idle = classifyWorktree(facts({ lastCommitAgeMs: 20 * DAY }));
+  expect(idle.cls).toBe("idle");
+  expect(idle.severity).toBe("warn");
+  expect(idle.summary).toContain("last commit 20d ago");
+  expect(idle.fix).toBe("git -C /repo worktree remove /repo.plan-loop/b1");
+
+  expect(classifyWorktree(facts({ lastCommitAgeMs: 2 * DAY })).cls).toBe("active");
+});
+
+test("worktree porcelain and status parsing keep the data gc acts on", () => {
+  const entries = parseWorktrees(
+    [
+      "worktree /repo",
+      "HEAD aaa",
+      "branch refs/heads/main",
+      "",
+      "worktree /repo.plan-loop/b3",
+      "HEAD bbb",
+      "branch refs/heads/plan/x-b3",
+      "",
+      "worktree /repo.detached",
+      "HEAD ccc",
+      "detached",
+      "",
+    ].join("\n"),
+  );
+
+  expect(entries.map((entry) => entry.branch)).toEqual(["main", "plan/x-b3", null]);
+  expect(dirtyPaths(" M a.txt\n?? dir/\nR  old.txt -> new.txt\n")).toEqual(["a.txt", "dir/", "new.txt"]);
+});

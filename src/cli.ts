@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse, stringify } from "yaml";
 import { loadRepo, mergeWatchdog, renderBundle, renderWatchdogEntry } from "./advisors.ts";
+import { installStatic } from "./install-static.ts";
 
 const USAGE = "usage: bun src/cli.ts <check|install> [--dry-run]";
 const repoRoot = join(import.meta.dir, "..");
@@ -88,6 +89,8 @@ try {
       stringify(renderBundle(advisor), { lineWidth: 0 }),
     );
   }
+
+  await installStatic(repoRoot, emit, dryRun);
 } catch (err) {
   console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);

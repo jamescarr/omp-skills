@@ -3,7 +3,7 @@
   "global": true, // write to ~/.omp/agent and $HERMES_HOME (default ~/.hermes)
   "delete": false, // never sweep skills installed by other tools
   "targets": {
-    "omp": ["skills", "subagents"],
+    "omp": ["skills", "subagents", "commands"],
     "hermesagent": ["skills"]
   }
 }
