@@ -13,6 +13,7 @@ import {
 } from "./ctx.ts";
 import { readFuel } from "./fuel.ts";
 import { mainHealth } from "./land.ts";
+import { webhookUrl } from "./notify.ts";
 
 export interface Check {
   id: string;
@@ -657,6 +658,35 @@ async function checkFences(ctx: Ctx): Promise<Row[]> {
     : [ok(`${count}/${FENCE_BUDGET} top-level rules`)];
 }
 
+/**
+ * Delivery is the factory's only channel to the owner: a brief, alert or plan-loop table that
+ * is logged but not delivered looks exactly like one nobody acted on. The newest `notify.log`
+ * row decides; an empty log with a webhook is fine.
+ */
+export function notifyVerdict(hasWebhook: boolean, lastRow: string | undefined): Row {
+  if (!hasWebhook) {
+    return fail(
+      "no Slack webhook: every notification is logged and nobody receives it",
+      "write the webhook URL to ~/.config/factory/slack-webhook-url (or set FACTORY_SLACK_WEBHOOK_URL)",
+    );
+  }
+  if (lastRow === undefined) return ok("webhook configured; nothing sent yet");
+  const row = parseJson<{ ts?: string; title?: string; delivered?: boolean }>(lastRow);
+  if (row === undefined) return warn("notify.log: newest row is not JSON", "inspect ~/.local/state/factory/notify.log");
+  if (row.delivered === true) return ok(`last notification delivered (${row.title ?? "untitled"})`);
+  return fail(
+    `last notification not delivered: ${row.title ?? "untitled"} at ${row.ts ?? "?"}`,
+    'factory notify info "doctor test" and check the webhook',
+  );
+}
+
+async function checkNotify(ctx: Ctx): Promise<Row[]> {
+  const hasWebhook = (await webhookUrl(ctx)) !== undefined;
+  const log = join(ctx.paths.state, "notify.log");
+  const last = existsSync(log) ? tailLines(log, 1)[0] : undefined;
+  return [notifyVerdict(hasWebhook, last)];
+}
+
 async function checkSync(ctx: Ctx): Promise<Row[]> {
   const root = join(import.meta.dir, "..", "..");
   const head = await ctx.exec("git", ["-C", root, "rev-parse", "HEAD"]);
@@ -683,6 +713,7 @@ const CHECKS: Array<{ id: string; run: (ctx: Ctx, roots: string[]) => Promise<Ro
   { id: "disk", run: (ctx) => checkDisk(ctx) },
   { id: "fuel", run: (ctx) => checkFuel(ctx) },
   { id: "fences", run: (ctx) => checkFences(ctx) },
+  { id: "notify", run: (ctx) => checkNotify(ctx) },
   { id: "sync", run: (ctx) => checkSync(ctx) },
 ];
 

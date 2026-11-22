@@ -38,7 +38,7 @@ Fuel is the first constraint ("every problem is a fuel problem"): allocate intel
 
 "Everything that you say becomes the word of law and they write it down ... append only record and nobody ever cleans it up." Over-fencing left Yegge's factory with "no legal work"; a newer model cut ~40% of it and reduced 100+ gates to 14.
 
-- `factory doctor`: read-only health (red branches, failing schedules, stale drafts, dirty or merged worktrees, failing launchd jobs, dead cron jobs, orphaned compose projects, disk, fuel, fence budget, unsynced installs).
+- `factory doctor`: read-only health (red branches, failing schedules, stale drafts, dirty or merged worktrees, failing launchd jobs, dead cron jobs, orphaned compose projects, disk, fuel, fence budget, undelivered notifications, unsynced installs).
 - `factory gc`: dry run by default; removes merged-clean worktrees and their branches, orphaned compose projects, old heartbeats, omp blobs. Never touches a dirty worktree.
 - Fence budget (`FENCES.md`): `RULES.md` ≤ 12 bullets, guard ≤ 4 block rules. A new fence deletes one or cites a dated incident.
 - **Delete before add.** The weekly retro must propose at least one deletion, and runs on a different model than daily work: an outside reader prunes better.
