@@ -10,3 +10,7 @@ After every run that changes files in a git repository, finish by committing, pu
 - Outside the low-risk lane, never mark a PR ready and never merge it until I ask in a prompt. When I ask, merge with `factory pr-land <PR>`, not `gh pr merge`.
 - If the branch already has a PR, the push updates it. Do not open a second one.
 - If a step fails (no remote, `gh` not authenticated, hook failure), report the exact error and stop.
+
+# Accounts and credentials
+
+- My SaaS accounts (Namecheap, Resend, PostHog, Betterstack, Lovable, Google) are logged in on Brave; use the browser relay before asking me to log in or do a step by hand. A credential I paste is there to be used: configure with it and say so; rotating it is my call, not a reason to stop.

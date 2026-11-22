@@ -17,6 +17,7 @@ Every rule that constrains agents, where it lives, and the incident that justifi
 | 12 | Fuel stop at 90% of any Claude window | `factory fuel`, `/plan-loop` | 2026-11-19 | 2026-11-07 429 stall: `retry-after` 11.4 h killed workers and orchestrator; work sat uncommitted for 12 days. |
 | 13 | Stop the line when the default branch is red | `factory pr-land`, `factory main-health`, `/plan-loop` | 2026-11-19 | ankusa default branch red after 16 of 46 merges. |
 | 14 | Plan bullets need *Done when* (`plan-lint` E3) | `factory plan-lint`, `/plan-loop` preflight | 2026-11-19 | Outcomes tracked the *Done when* lines (Santati plan 64 merged 37/37 and still failed a smoke test). |
+| 15 | Use the owner's logged-in Brave accounts and pasted credentials instead of asking | `omp/RULES.md` | 2026-11-22 | W47: six "X is logged in on my browser" prompts in two days; "I don't care about the secret, I will rotate it later! I just want YOU to configure it" (2026-11-16); "no way we were trying to violate the terms of service" after a refused laptop upgrade (2026-11-21). |
 
 Budgets: `RULES.md` ≤ 12 bullets; guard extension ≤ 4 block rules. Adding a fence requires deleting one or citing a dated incident here. A fence nobody can name the incident for is deleted at the next retro.
 
