@@ -13,4 +13,4 @@ After every run that changes files in a git repository, finish by committing, pu
 
 # Accounts and credentials
 
-- My SaaS accounts (Namecheap, Resend, PostHog, Betterstack, Lovable, Google) are logged in on Brave; use the browser relay before asking me to log in or do a step by hand. A credential I paste is there to be used: configure with it and say so; rotating it is my call, not a reason to stop.
+- In a session I started (not a plan-worker or loop run): my SaaS accounts (Namecheap, Resend, PostHog, Betterstack, Lovable, Google) are logged in on Brave; use the browser relay before asking me to log in or do a step by hand. A credential I paste is there to be used: configure with it and say so; rotating it is my call, not a reason to stop. Unattended workers never touch registrar, mail or secret settings.
