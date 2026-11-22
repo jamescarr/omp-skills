@@ -14,7 +14,8 @@ export interface NotifyResult {
   reason?: string;
 }
 
-async function webhookUrl(ctx: Ctx): Promise<string | undefined> {
+/** The Slack webhook: `FACTORY_SLACK_WEBHOOK_URL`, else the first line of `~/.config/factory/slack-webhook-url`. */
+export async function webhookUrl(ctx: Ctx): Promise<string | undefined> {
   const fromEnv = ctx.env.FACTORY_SLACK_WEBHOOK_URL?.trim();
   if (fromEnv !== undefined && fromEnv !== "") return fromEnv;
   const file = join(ctx.paths.conf, "slack-webhook-url");

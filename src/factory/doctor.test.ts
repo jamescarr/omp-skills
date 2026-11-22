@@ -5,6 +5,7 @@ import {
   dirtyPaths,
   failingLineCount,
   logIsFailing,
+  notifyVerdict,
   parseWorktrees,
 } from "./doctor.ts";
 
@@ -95,4 +96,14 @@ test("worktree porcelain and status parsing keep the data gc acts on", () => {
 
   expect(entries.map((entry) => entry.branch)).toEqual(["main", "plan/x-b3", null]);
   expect(dirtyPaths(" M a.txt\n?? dir/\nR  old.txt -> new.txt\n")).toEqual(["a.txt", "dir/", "new.txt"]);
+});
+
+test("the notify check fails when nothing can reach the owner", () => {
+  expect(notifyVerdict(false, '{"delivered":true}').severity).toBe("fail");
+  expect(notifyVerdict(true, undefined).severity).toBe("ok");
+  const lost = notifyVerdict(true, '{"ts":"2026-11-22T13:33:03.015Z","level":"info","title":"Factory brief 2026-11-22","delivered":false}');
+  expect(lost.severity).toBe("fail");
+  expect(lost.summary).toContain("Factory brief 2026-11-22");
+  expect(notifyVerdict(true, '{"title":"x","delivered":true}').severity).toBe("ok");
+  expect(notifyVerdict(true, "garbage").severity).toBe("warn");
 });
