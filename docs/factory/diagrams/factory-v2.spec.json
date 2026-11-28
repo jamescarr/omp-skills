@@ -1,0 +1,43 @@
+{
+  "title": "Factory v2 — from ask to merged change",
+  "legend": true,
+  "lanes": ["You", "Intake", "Run", "GitHub"],
+  "nodes": [
+    {"id": "owner", "kind": "actor", "label": "You", "lane": "You", "col": 0},
+    {"id": "cos", "kind": "service", "label": "Chief of Staff bot", "sub": "daily brief · ≤3 decisions · Phase 4", "lane": "You", "col": 5},
+
+    {"id": "product-bots", "kind": "service", "label": "Product bots", "sub": "Santati, Drawdown… · Phase 4", "lane": "Intake", "col": 0},
+    {"id": "plan-import", "kind": "splitter", "label": "factory plan-import", "sub": "plan → epic + sub-issues · built", "lane": "Intake", "col": 1},
+    {"id": "item-add", "kind": "messaging-gateway", "label": "factory item add", "sub": "one ask → one issue · built", "lane": "Intake", "col": 1},
+    {"id": "limits", "kind": "note", "label": "Dispatcher limits: fuel tier × repo isolation × machine slots. One claim per item (lock). A red default branch pauses that repo.", "lane": "Intake", "col": 4},
+
+    {"id": "dispatcher", "kind": "message-dispatcher", "label": "Dispatcher", "sub": "today /plan-loop #epic · Phase 3 factory next", "lane": "Run", "col": 3},
+    {"id": "workers", "kind": "service", "label": "plan-workers", "sub": "one item each · own worktree", "badges": ["competing:3", "idempotent"], "lane": "Run", "col": 4},
+    {"id": "landing", "kind": "process-manager", "label": "Landing", "sub": "today pr-land · Phase 2 on events", "lane": "Run", "col": 6},
+    {"id": "fixer", "kind": "service", "label": "Fixer", "sub": "pushes fixes to the PR · ≤3 rounds · never merges · Phase 2", "badges": ["retry"], "lane": "Run", "col": 7},
+
+    {"id": "queue", "kind": "p2p-channel", "label": "factory issues", "sub": "ready: unclaimed, unblocked", "tags": ["label=factory", "blocked-by links"], "lane": "GitHub", "col": 2},
+    {"id": "parked", "kind": "dead-letter-channel", "label": "blocked / needs-owner", "sub": "back to the queue on release", "shadow": "queue"},
+    {"id": "prs", "kind": "p2p-channel", "label": "pull requests", "sub": "body starts Fixes #n", "tags": ["one per item"], "lane": "GitHub", "col": 5},
+    {"id": "events", "kind": "pubsub-channel", "label": "GitHub events", "sub": "Orca GitHub app · Phase 0", "tags": ["ci_finished", "review", "conflict"], "lane": "GitHub", "col": 5},
+    {"id": "main", "kind": "datastore", "label": "default branch", "sub": "watched after every merge", "lane": "GitHub", "col": 7}
+  ],
+  "edges": [
+    {"from": "owner", "to": "plan-import", "type": "document", "message": "Plan", "label": "Done when / Proof"},
+    {"from": "owner", "to": "item-add", "type": "command", "message": "Ask"},
+    {"from": "product-bots", "to": "item-add", "type": "command", "message": "Ask"},
+    {"from": "plan-import", "to": "queue", "type": "document", "message": "Item ×N", "label": "labelled last"},
+    {"from": "item-add", "to": "queue", "type": "document", "message": "Item"},
+    {"from": "queue", "to": "dispatcher", "type": "command", "message": "Ready item", "label": "claim"},
+    {"from": "dispatcher", "to": "workers", "type": "command", "message": "Work item"},
+    {"from": "workers", "to": "prs", "type": "document", "message": "PR"},
+    {"from": "prs", "to": "landing", "type": "event", "message": "PR ready"},
+    {"from": "events", "to": "landing", "type": "event", "message": "CI / review"},
+    {"from": "landing", "to": "fixer", "type": "command", "message": "Fix PR"},
+    {"from": "landing", "to": "main", "type": "command", "message": "Squash-merge", "label": "low tier, green"},
+    {"from": "landing", "to": "owner", "type": "command", "message": "Merge?", "label": "risk:high", "route": "above"},
+    {"from": "parked", "to": "owner", "type": "command", "message": "Needs you", "route": "ortho"},
+    {"from": "queue", "to": "cos", "kind": "data", "label": "reads"},
+    {"from": "cos", "to": "owner", "type": "document", "message": "Brief", "route": "above"}
+  ]
+}
