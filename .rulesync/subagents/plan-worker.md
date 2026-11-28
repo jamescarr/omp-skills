@@ -3,7 +3,7 @@ name: plan-worker
 targets: ["omp"]
 description: Owns one bullet of a committed checklist plan end to end in its own git worktree — plans it read-only, implements it, gets one review, opens a PR and lands it through `factory pr-land` (green CI, squash-merge, default-branch watch). Dispatched by /plan-loop.
 omp:
-  model: anthropic/claude-opus-5-5
+  model: "@plan"
   thinking: high
   prewalk: "@executor"
   spawns: reviewer
