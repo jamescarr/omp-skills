@@ -70,11 +70,31 @@ export async function ghList<T>(ctx: Ctx, root: string, path: string): Promise<T
   return pages.flatMap((page) => (Array.isArray(page) ? (page as T[]) : []));
 }
 
-/** GitHub's secondary limits: a 403 or 429 that asks the client to slow down. */
+/**
+ * A 403 or 429 that asks the client to slow down: a `retry-after`, an exhausted primary limit
+ * (`x-ratelimit-remaining: 0`), or GitHub's "secondary rate limit" message. Any other 403 (no
+ * permission) is final and must not be retried.
+ */
 export function isRateLimited(res: GhResponse): boolean {
   if (res.status === 429) return true;
   if (res.status !== 403) return false;
-  return res.headers["retry-after"] !== undefined || /rate limit/i.test(res.body);
+  if (res.headers["retry-after"] !== undefined || res.headers["x-ratelimit-remaining"] === "0") return true;
+  return /secondary rate limit|rate limit exceeded/i.test(res.body);
+}
+
+/**
+ * How long to wait before retrying a rate-limited write, per GitHub's guidance: `retry-after` when
+ * given; the primary limit's reset time when it is exhausted; otherwise at least a minute, doubling
+ * with each further refusal.
+ */
+export function rateLimitWaitMs(res: GhResponse, attempt: number, nowMs: number): number {
+  const retryAfter = Number(res.headers["retry-after"]);
+  if (Number.isFinite(retryAfter) && retryAfter > 0) return retryAfter * 1000;
+  const reset = Number(res.headers["x-ratelimit-reset"]);
+  if (res.headers["x-ratelimit-remaining"] === "0" && Number.isFinite(reset) && reset * 1000 > nowMs) {
+    return reset * 1000 - nowMs + 1000;
+  }
+  return 60_000 * 2 ** attempt;
 }
 
 export interface WriterOptions {
@@ -110,8 +130,7 @@ export class GhWriter {
       if (attempt >= this.options.maxRetries) {
         throw new Fail(51, `GitHub rate limit: ${method} ${path} refused ${attempt + 1} times; rerun to resume`);
       }
-      const seconds = Number(res.headers["retry-after"] ?? "60");
-      const waitMs = (Number.isFinite(seconds) && seconds > 0 ? seconds : 60) * 1000;
+      const waitMs = rateLimitWaitMs(res, attempt, this.ctx.now());
       this.ctx.progress(`github: rate limited on ${method} ${path}; waiting ${Math.round(waitMs / 1000)}s`);
       await this.ctx.sleep(waitMs);
     }
