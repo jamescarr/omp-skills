@@ -60,7 +60,7 @@ bun run sync       # check, rulesync generate, install WATCHDOG.yml entry, Herme
 | `plan-state <plan>` | Bullet states, branches, worktrees and PRs from `origin/<default>` |
 | `pr-land <pr>` | The only merge path for agents: waits for checks, squash-merges with `--match-head-commit`, watches the default branch. Exit 0 landed, 10 checks failed, 11 behind base or head moved, 12 expected checks never appeared, 13 merged and default branch red, 14 checks timeout, 15 merged and default branch pending, 20 closed, 21 draft, 2 fork or usage |
 | `main-health [--wait]` | Default-branch verdict from push runs (exit 13 on red) |
-| `fuel` | Claude usage; exit 30 at 90% (`FACTORY_FUEL_STOP_PCT`) |
+| `fuel` | Claude usage; exit 30 at 98% (`FACTORY_FUEL_STOP_PCT`) |
 | `notify <level> <title>` | Slack incoming webhook (`~/.config/factory/slack-webhook-url` or `FACTORY_SLACK_WEBHOOK_URL`) plus `~/.local/state/factory/notify.log` |
 | `risk <pr>` | Low-risk lane classifier (exit 40 when a human must look) |
 | `status` | Plan-loop worktrees, heartbeats and STALLED flags across registered repos |

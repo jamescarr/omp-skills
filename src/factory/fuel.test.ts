@@ -69,22 +69,22 @@ describe("fuelVerdict", () => {
 
 describe("fuelCommand", () => {
   test("exits 30 when the gauge is at the threshold, printing the FUEL line", async () => {
-    const ctx = ctxWith({ code: 0, stdout: JSON.stringify(usage([limit("Claude 7 Day", 0.91)])), stderr: "" });
+    const ctx = ctxWith({ code: 0, stdout: JSON.stringify(usage([limit("Claude 7 Day", 0.98)])), stderr: "" });
     const outcome = await fuelCommand([], ctx);
     expect(outcome.code).toBe(30);
-    expect(outcome.lines.at(-1)).toBe("FUEL: stop 91% Claude 7 Day resets 2026-11-22T05:59:59.925Z");
+    expect(outcome.lines.at(-1)).toBe("FUEL: stop 98% Claude 7 Day resets 2026-11-22T05:59:59.925Z");
   });
 
   test("--stop-pct overrides the default threshold", async () => {
-    const ctx = ctxWith({ code: 0, stdout: JSON.stringify(usage([limit("Claude 7 Day", 0.91)])), stderr: "" });
-    expect((await fuelCommand(["--stop-pct", "95"], ctx)).code).toBe(0);
+    const ctx = ctxWith({ code: 0, stdout: JSON.stringify(usage([limit("Claude 7 Day", 0.95)])), stderr: "" });
+    expect((await fuelCommand(["--stop-pct", "90"], ctx)).code).toBe(30);
   });
 
   test("FACTORY_FUEL_STOP_PCT is the threshold when no flag is given", async () => {
-    const stdout = JSON.stringify(usage([limit("Claude 7 Day", 0.9)]));
-    expect((await fuelCommand([], ctxWith({ code: 0, stdout, stderr: "" }))).code).toBe(30);
-    const env = { FACTORY_FUEL_STOP_PCT: "95" };
-    expect((await fuelCommand([], ctxWith({ code: 0, stdout, stderr: "" }, env))).code).toBe(0);
+    const stdout = JSON.stringify(usage([limit("Claude 7 Day", 0.95)]));
+    expect((await fuelCommand([], ctxWith({ code: 0, stdout, stderr: "" }))).code).toBe(0);
+    const env = { FACTORY_FUEL_STOP_PCT: "90" };
+    expect((await fuelCommand([], ctxWith({ code: 0, stdout, stderr: "" }, env))).code).toBe(30);
   });
 
   test("a failing omp usage fails open with the first stderr line", async () => {
