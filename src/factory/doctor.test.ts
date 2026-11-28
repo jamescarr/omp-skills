@@ -6,6 +6,7 @@ import {
   failingLineCount,
   logIsFailing,
   notifyVerdict,
+  syncVerdict,
   parseWorktrees,
 } from "./doctor.ts";
 
@@ -106,4 +107,17 @@ test("the notify check fails when nothing can reach the owner", () => {
   expect(lost.summary).toContain("Factory brief 2026-11-22");
   expect(notifyVerdict(true, '{"title":"x","delivered":true}').severity).toBe("ok");
   expect(notifyVerdict(true, "garbage").severity).toBe("warn");
+});
+
+test("the sync check catches a checkout left behind origin/main even when last-sync matches it", () => {
+  const base = { root: "/omps", head: "aaaa1111", synced: "aaaa1111", published: "aaaa1111", publishedContained: true };
+  expect(syncVerdict(base).severity).toBe("ok");
+  // 2026-11-27: the checkout sat on the merged feature branch, 8 commits behind main, with last-sync == HEAD.
+  const behind = syncVerdict({ ...base, published: "bbbb2222", publishedContained: false });
+  expect(behind.severity).toBe("warn");
+  expect(behind.summary).toContain("behind origin/main bbbb2222");
+  expect(behind.fix).toContain("git switch main && git pull --ff-only");
+  expect(syncVerdict({ ...base, synced: "cccc3333" }).summary).toContain("agent files are from cccc3333");
+  expect(syncVerdict({ ...base, synced: undefined }).severity).toBe("warn");
+  expect(syncVerdict({ ...base, published: undefined }).severity).toBe("ok");
 });

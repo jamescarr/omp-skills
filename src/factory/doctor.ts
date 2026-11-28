@@ -687,19 +687,54 @@ async function checkNotify(ctx: Ctx): Promise<Row[]> {
   return [notifyVerdict(hasWebhook, last)];
 }
 
+export interface SyncFacts {
+  /** The checkout `~/.local/bin/factory` runs from. */
+  root: string;
+  head: string;
+  /** Contents of STATE/last-sync; undefined when the file is missing. */
+  synced: string | undefined;
+  /** `origin/main` as the remote reports it; undefined when it could not be read. */
+  published: string | undefined;
+  /** Whether `published` is HEAD or an ancestor of it. */
+  publishedContained: boolean;
+}
+
+/**
+ * Installed agent files must come from the published factory: a checkout left on an old or merged
+ * branch installs stale rules even when last-sync matches its HEAD.
+ */
+export function syncVerdict(facts: SyncFacts): Row {
+  const { root, head } = facts;
+  if (facts.synced === undefined) {
+    return warn("no last-sync record; installed agent files may be stale", `cd ${root} && bun run sync`);
+  }
+  if (facts.synced !== head) {
+    const from = facts.synced.slice(0, 8) || "nothing";
+    return warn(`agent files are from ${from}, repository is at ${head.slice(0, 8)}`, `cd ${root} && bun run sync`);
+  }
+  if (facts.published !== undefined && !facts.publishedContained) {
+    return warn(
+      `checkout ${head.slice(0, 8)} is behind origin/main ${facts.published.slice(0, 8)}: installed factory is stale`,
+      `cd ${root} && git switch main && git pull --ff-only && bun install && bun run sync`,
+    );
+  }
+  return ok(`agent files match ${head.slice(0, 8)}${facts.published === undefined ? " (origin/main unreadable)" : ""}`);
+}
+
 async function checkSync(ctx: Ctx): Promise<Row[]> {
   const root = join(import.meta.dir, "..", "..");
   const head = await ctx.exec("git", ["-C", root, "rev-parse", "HEAD"]);
   if (head.code !== 0) return [warn(`cannot read the checkout at ${root}`, `git -C ${root} rev-parse HEAD`)];
   const sha = head.stdout.trim();
   const file = join(ctx.paths.state, "last-sync");
-  if (!existsSync(file)) return [warn(`no ${file}; installed agent files may be stale`, `cd ${root} && bun run sync`)];
-  const synced = readFileSync(file, "utf8").trim();
-  if (synced !== sha) {
-    const from = synced.slice(0, 8) || "nothing";
-    return [warn(`agent files are from ${from}, repository is at ${sha.slice(0, 8)}`, `cd ${root} && bun run sync`)];
-  }
-  return [ok(`agent files match ${sha.slice(0, 8)}`)];
+  const synced = existsSync(file) ? readFileSync(file, "utf8").trim() : undefined;
+  const remote = await ctx.exec("git", ["-C", root, "ls-remote", "origin", "refs/heads/main"], { timeoutMs: 15_000 });
+  const published = remote.code === 0 ? remote.stdout.trim().split(/\s+/)[0] || undefined : undefined;
+  const publishedContained =
+    published === undefined ||
+    published === sha ||
+    (await ctx.exec("git", ["-C", root, "merge-base", "--is-ancestor", published, sha])).code === 0;
+  return [syncVerdict({ root, head: sha, synced, published, publishedContained })];
 }
 
 const CHECKS: Array<{ id: string; run: (ctx: Ctx, roots: string[]) => Promise<Row[]> }> = [
