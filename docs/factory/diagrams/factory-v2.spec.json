@@ -13,7 +13,7 @@
 
     {"id": "dispatcher", "kind": "message-dispatcher", "label": "Dispatcher", "sub": "today /plan-loop #epic · Phase 3 factory next", "lane": "Run", "col": 3},
     {"id": "workers", "kind": "service", "label": "plan-workers", "sub": "one item each · own worktree", "badges": ["competing:3", "idempotent"], "lane": "Run", "col": 4},
-    {"id": "landing", "kind": "process-manager", "label": "Landing", "sub": "today pr-land · Phase 2 on events", "lane": "Run", "col": 6},
+    {"id": "landing", "kind": "process-manager", "label": "Landing", "sub": "one run per PR head · today pr-land · Phase 2 on events", "lane": "Run", "col": 6},
     {"id": "fixer", "kind": "service", "label": "Fixer", "sub": "pushes fixes to the PR · ≤3 rounds · never merges · Phase 2", "badges": ["retry"], "lane": "Run", "col": 7},
 
     {"id": "queue", "kind": "p2p-channel", "label": "factory issues", "sub": "ready: unclaimed, unblocked", "tags": ["label=factory", "blocked-by links"], "lane": "GitHub", "col": 2},
