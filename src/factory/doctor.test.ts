@@ -201,3 +201,38 @@ test("doctor --only claims names the claim and the release command", async () =>
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("doctor --only claims finds a claimed issue whose claim record was lost", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-doctor-"));
+  try {
+    const paths = pathsFor(home);
+    mkdirSync(paths.conf, { recursive: true });
+    writeFileSync(join(paths.conf, "repos.yml"), "repos:\n  - path: /repos/app\n");
+    const ctx: Ctx = {
+      exec: async (cmd, args) => {
+        if (cmd === "git" && args.includes("--show-toplevel")) return { code: 0, stdout: "/repos/app\n", stderr: "" };
+        if (cmd === "gh" && args[0] === "repo") {
+          const repo = { nameWithOwner: "me/app", defaultBranchRef: { name: "main" }, isPrivate: true };
+          return { code: 0, stdout: JSON.stringify(repo), stderr: "" };
+        }
+        if (cmd === "gh" && args.some((a) => a.includes("labels=factory:claimed"))) {
+          return { code: 0, stdout: JSON.stringify([[{ number: 7, state: "open", labels: [] }]]), stderr: "" };
+        }
+        throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+      },
+      env: {},
+      paths,
+      now: () => NOW,
+      sleep: async () => {},
+      progress: () => {},
+      fetch: async () => new Response(""),
+      cwd: home,
+    };
+    const outcome = await doctorCommand(["--only", "claims"], ctx);
+    expect(outcome.lines[0]).toBe(
+      "WARN claims: me/app#7 is labelled factory:claimed with no claim record on this machine — fix: factory item release me/app#7",
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

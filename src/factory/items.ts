@@ -431,8 +431,10 @@ async function itemList(args: string[], ctx: Ctx): Promise<Outcome> {
 const CLAIM_USAGE = "usage: factory item claim <ref> --by <who> [--repo <dir>]";
 
 /**
- * Claim a ready item: under the claims lock, re-read it from GitHub, refuse anything not ready, then
- * label it `factory:claimed`, comment who took it, and record it locally. Exit 50 when not claimable.
+ * Claim a ready item: under the claims lock, re-read it from GitHub, refuse anything not ready, record
+ * the claim locally, then label it `factory:claimed` and comment who took it. The ledger entry comes
+ * first so an ambiguous label write (no answer, 5xx) still leaves a record that `/plan-loop` resume and
+ * `factory doctor` can reconcile; only a definite refusal (4xx) removes it. Exit 50 when not claimable.
  */
 async function itemClaim(args: string[], ctx: Ctx): Promise<Outcome> {
   const { positionals, values } = parseCommandArgs(args, CLAIM_USAGE, { repo: { type: "string" }, by: { type: "string" } }, { min: 1, max: 1 });
@@ -448,15 +450,23 @@ async function itemClaim(args: string[], ctx: Ctx): Promise<Outcome> {
         json: { ref: item.ref, claimed: false, state: item.state },
       };
     }
-    const writer = new GhWriter(ctx, repo.root);
-    must(await writer.write("POST", `repos/${repo.nameWithOwner}/issues/${number}/labels`, { labels: [CLAIMED] }), `label ${item.ref}`);
     const at = new Date(ctx.now()).toISOString();
-    const comment = await writer.write("POST", `repos/${repo.nameWithOwner}/issues/${number}/comments`, {
-      body: `factory: claimed by ${by} at ${at}`,
-    });
     const claims = readClaims(ctx);
     claims[item.ref] = { by, at };
     writeClaims(ctx, claims);
+    const writer = new GhWriter(ctx, repo.root);
+    const label = await writer.write("POST", `repos/${repo.nameWithOwner}/issues/${number}/labels`, { labels: [CLAIMED] });
+    if (!isOk(label)) {
+      if (label.status >= 400 && label.status < 500) {
+        const after = readClaims(ctx);
+        delete after[item.ref];
+        writeClaims(ctx, after);
+      }
+      must(label, `label ${item.ref}`);
+    }
+    const comment = await writer.write("POST", `repos/${repo.nameWithOwner}/issues/${number}/comments`, {
+      body: `factory: claimed by ${by} at ${at}`,
+    });
     return {
       code: 0,
       lines: [...(isOk(comment) ? [] : [`WARN claim comment failed: HTTP ${comment.status}`]), `CLAIM: ok ${item.ref}`],

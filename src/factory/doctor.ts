@@ -12,8 +12,8 @@ import {
   registeredRepos,
 } from "./ctx.ts";
 import { readFuel } from "./fuel.ts";
-import { ghRequest, jsonOf } from "./gh.ts";
-import { type Claim, type RawIssue, readClaims } from "./items.ts";
+import { ghList, ghRequest, jsonOf } from "./gh.ts";
+import { CLAIMED, type Claim, type RawIssue, readClaims } from "./items.ts";
 import { mainHealth } from "./land.ts";
 import { webhookUrl } from "./notify.ts";
 
@@ -713,27 +713,40 @@ function beatsFor(ctx: Ctx, keys: string[]): Record<string, ClaimHeartbeat | und
   return beats;
 }
 
-async function checkClaims(ctx: Ctx): Promise<Row[]> {
+/**
+ * Claims that hold an item nobody is working on: ledger entries whose worker stopped beating while
+ * the issue is still open, and the reverse, issues labelled `factory:claimed` in a registered repo
+ * with no ledger entry on this machine (a claim whose record was lost).
+ */
+async function checkClaims(ctx: Ctx, roots: string[]): Promise<Row[]> {
   const claims = readClaims(ctx);
   const refs = Object.keys(claims);
-  if (refs.length === 0) return [ok("no claims from this machine", "factory item claim <ref> --by <who>")];
   const by = [...new Set(refs.map((ref) => claims[ref]?.by ?? ""))].filter((key) => key !== "");
   const stale = staleClaims(claims, beatsFor(ctx, by), ctx.now());
   // A merged item's PR closed the issue; its leftover ledger entry is not a stuck claim.
-  const open: StaleClaim[] = [];
+  const rows: Row[] = [];
   for (const claim of stale) {
     const [repo, number] = claim.ref.split("#");
     const res = await ghRequest(ctx, ctx.cwd, "GET", `repos/${repo}/issues/${number}`);
     if (res.status === 200 && jsonOf<RawIssue>(res, claim.ref).state === "closed") continue;
-    open.push(claim);
+    const age = Number.isNaN(claim.ageMs) ? "?" : formatAge(claim.ageMs);
+    rows.push(warn(`stale claim ${claim.ref} by ${claim.by} (${age})`, `factory item release ${claim.ref}`));
   }
-  if (open.length === 0) return [ok(`${refs.length} claims, none stuck`)];
-  return open.map((claim) =>
-    warn(
-      `stale claim ${claim.ref} by ${claim.by} (${Number.isNaN(claim.ageMs) ? "?" : formatAge(claim.ageMs)})`,
-      `factory item release ${claim.ref}`,
-    ),
-  );
+  for (const root of roots) {
+    let repo: GhRepo;
+    try {
+      repo = await ghRepo(ctx, root);
+    } catch {
+      continue;
+    }
+    const labelled = await ghList<RawIssue>(ctx, repo.root, `repos/${repo.nameWithOwner}/issues?state=open&labels=${CLAIMED}`);
+    for (const issue of labelled.filter((raw) => raw.pull_request === undefined)) {
+      const ref = `${repo.nameWithOwner}#${issue.number}`;
+      if (claims[ref] !== undefined) continue;
+      rows.push(warn(`${ref} is labelled ${CLAIMED} with no claim record on this machine`, `factory item release ${ref}`));
+    }
+  }
+  return rows.length > 0 ? rows : [ok(`${refs.length} claims, none stuck`)];
 }
 
 /**
@@ -791,7 +804,7 @@ const CHECKS: Array<{ id: string; run: (ctx: Ctx, roots: string[]) => Promise<Ro
   { id: "disk", run: (ctx) => checkDisk(ctx) },
   { id: "fuel", run: (ctx) => checkFuel(ctx) },
   { id: "fences", run: (ctx) => checkFences(ctx) },
-  { id: "claims", run: (ctx) => checkClaims(ctx) },
+  { id: "claims", run: checkClaims },
   { id: "notify", run: (ctx) => checkNotify(ctx) },
   { id: "sync", run: (ctx) => checkSync(ctx) },
 ];

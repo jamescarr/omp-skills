@@ -63,6 +63,9 @@ interface FakeGitHub {
   /** Status the next sub-issue or blocked-by link write answers with. */
   failSubIssue?: number;
   failBlockedBy?: number;
+  /** Answer label adds with this status; `labelFailApplies` says whether GitHub applied it anyway. */
+  failLabels?: number;
+  labelFailApplies?: boolean;
 }
 
 type Fields = Record<string, string | string[]>;
@@ -242,10 +245,12 @@ async function api(fake: FakeGitHub, method: string, path: string, fields: Field
   if (method === "POST" && labels !== null) {
     const issue = fake.issues.get(num(labels));
     if (issue === undefined) return notFound();
+    if (fake.failLabels !== undefined && !fake.labelFailApplies) return http(fake.failLabels, { message: "refused" });
     for (const label of labelsOf(fields.labels)) {
       fake.labelAdds.push({ issue: issue.number, label });
       if (!issue.labels.includes(label)) issue.labels.push(label);
     }
+    if (fake.failLabels !== undefined) return http(fake.failLabels, { message: "bad gateway" });
     return http(201, issue.labels.map((name) => ({ name })));
   }
   if (method === "DELETE" && labelOne !== null) {
@@ -457,6 +462,31 @@ describe("item claim", () => {
     expect(outcome.lines).toEqual(["CLAIM: not-ready o/r#1 state=claimed"]);
     expect(fake.comments).toHaveLength(1);
     expect(fake.labelAdds.filter((add) => add.label === CLAIMED)).toHaveLength(1);
+  });
+
+  test("a label write that answers 502 but took effect keeps the claim record for recovery", async () => {
+    const fake = fakeGitHub();
+    const ctx = fakeCtx(fake);
+    seed(fake, { number: 1, labels: [ITEM] });
+    fake.failLabels = 502;
+    fake.labelFailApplies = true;
+
+    await expect(itemCommand(["claim", "o/r#1", "--by", "app-i1"], ctx)).rejects.toThrow("label o/r#1");
+    expect(fake.issues.get(1)?.labels).toEqual([ITEM, CLAIMED]);
+    // /plan-loop resume and doctor find the item through this record.
+    expect(readClaims(ctx)).toEqual({ "o/r#1": { by: "app-i1", at: NOW } });
+  });
+
+  test("a label write GitHub refuses (4xx) leaves no claim record", async () => {
+    const fake = fakeGitHub();
+    const ctx = fakeCtx(fake);
+    seed(fake, { number: 1, labels: [ITEM] });
+    fake.failLabels = 403;
+    fake.labelFailApplies = false;
+
+    await expect(itemCommand(["claim", "o/r#1", "--by", "app-i1"], ctx)).rejects.toThrow("label o/r#1");
+    expect(fake.issues.get(1)?.labels).toEqual([ITEM]);
+    expect(readClaims(ctx)).toEqual({});
   });
 
   test("two claims racing on one item hand it to exactly one of them", async () => {
