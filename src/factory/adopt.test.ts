@@ -6,6 +6,7 @@ import { parse as parseYaml } from "yaml";
 import { adoptCommand } from "./adopt.ts";
 import { type Ctx, pathsFor, reposFile } from "./ctx.ts";
 import type { Exec } from "./exec.ts";
+import { LABELS } from "./items.ts";
 
 const tempDirs: string[] = [];
 afterAll(async () => {
@@ -17,11 +18,20 @@ interface Fixture {
   root: string;
   ctx: Ctx;
   seen: string[][];
+  /** `cwd` of each entry in `seen`, same order. */
+  cwds: Array<string | undefined>;
 }
+
+const ALL_LABELS = LABELS.map((label) => label.name);
 
 /** A checkout with the three habits `adopt` reports on, and a gh that answers for it. */
 async function fixture(
-  opts: { deleteBranchOnMerge?: boolean; agents?: string | false; mise?: string | false } = {},
+  opts: {
+    deleteBranchOnMerge?: boolean;
+    agents?: string | false;
+    mise?: string | false;
+    labels?: string[];
+  } = {},
 ): Promise<Fixture> {
   const home = await mkdtemp(join(tmpdir(), "factory-adopt-"));
   tempDirs.push(home);
@@ -32,9 +42,12 @@ async function fixture(
   if (opts.mise !== false) {
     await writeFile(join(root, ".mise.toml"), `${opts.mise ?? '[tasks.check]\nrun = "mix test"\n'}`);
   }
+  const labels = opts.labels ?? ALL_LABELS;
   const seen: string[][] = [];
-  const exec: Exec = async (cmd, args) => {
+  const cwds: Array<string | undefined> = [];
+  const exec: Exec = async (cmd, args, execOpts) => {
     seen.push([cmd, ...args]);
+    cwds.push(execOpts?.cwd);
     if (cmd === "git" && args[2] === "rev-parse") return { code: 0, stdout: `${args[1]}\n`, stderr: "" };
     if (cmd === "gh" && args[0] === "repo" && args[1] === "view") {
       const repo = { nameWithOwner: "me/app", defaultBranchRef: { name: "main" }, isPrivate: true };
@@ -44,6 +57,10 @@ async function fixture(
       return { code: 0, stdout: `${opts.deleteBranchOnMerge === true}\n`, stderr: "" };
     }
     if (cmd === "gh" && args[0] === "repo" && args[1] === "edit") return { code: 0, stdout: "", stderr: "" };
+    if (cmd === "gh" && args[0] === "label" && args[1] === "list") {
+      return { code: 0, stdout: JSON.stringify(labels.map((name) => ({ name }))), stderr: "" };
+    }
+    if (cmd === "gh" && args[0] === "label" && args[1] === "create") return { code: 0, stdout: "", stderr: "" };
     return { code: 127, stdout: "", stderr: `unstubbed: ${[cmd, ...args].join(" ")}` };
   };
   const ctx: Ctx = {
@@ -58,7 +75,7 @@ async function fixture(
     },
     cwd: home,
   };
-  return { home, root, ctx, seen };
+  return { home, root, ctx, seen, cwds };
 }
 
 async function reposIn(ctx: Ctx): Promise<string[]> {
@@ -76,6 +93,7 @@ describe("adoptCommand", () => {
       "pr workflow: yes",
       "AGENTS.md worktrees: yes",
       "mise check task: yes",
+      "labels: missing 0 (rerun with --apply)",
       "ADOPT: registered ~/proj",
     ]);
     expect(await reposIn(ctx)).toEqual(["~/proj"]);
@@ -125,6 +143,7 @@ describe("adoptCommand", () => {
       "pr workflow: no",
       "AGENTS.md worktrees: missing",
       "mise check task: missing",
+      "labels: missing 0 (rerun with --apply)",
       "ADOPT: registered ~/proj",
     ]);
   });
@@ -133,5 +152,41 @@ describe("adoptCommand", () => {
     const { ctx, root } = await fixture({ agents: "# App\n\nRun mise run check.\n" });
     const outcome = await adoptCommand([root], ctx);
     expect(outcome.lines[2]).toBe("AGENTS.md worktrees: no");
+  });
+
+  test("reports the queue labels the repo lacks without creating anything", async () => {
+    const { ctx, root, seen } = await fixture({ labels: ["factory"] });
+    const outcome = await adoptCommand([root], ctx);
+    expect(outcome.lines[4]).toBe(`labels: missing ${LABELS.length - 1} (rerun with --apply)`);
+    expect(outcome.json).toMatchObject({
+      labels: { present: 1, missing: LABELS.length - 1, ensured: 0 },
+    });
+    expect(seen.some((argv) => argv[0] === "gh" && argv[1] === "label" && argv[2] === "create")).toBe(false);
+  });
+
+  test("--apply creates every queue label in the repository with --force", async () => {
+    const { ctx, root, seen, cwds } = await fixture({ labels: ["factory"] });
+    const outcome = await adoptCommand([root, "--apply"], ctx);
+    expect(outcome.lines[4]).toBe(`labels: ${LABELS.length} ensured`);
+    expect(outcome.json).toMatchObject({
+      labels: { present: LABELS.length, missing: 0, ensured: LABELS.length },
+    });
+
+    const creates = seen.filter((argv) => argv[0] === "gh" && argv[1] === "label" && argv[2] === "create");
+    expect(creates).toHaveLength(LABELS.length);
+    expect(creates[0]).toEqual([
+      "gh",
+      "label",
+      "create",
+      "factory",
+      "--color",
+      "5319e7",
+      "--description",
+      "Work the factory may dispatch",
+      "--force",
+    ]);
+    for (const create of creates) {
+      expect(cwds[seen.indexOf(create)]).toBe(root);
+    }
   });
 });

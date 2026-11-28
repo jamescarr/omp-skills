@@ -1,15 +1,25 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Ctx, pathsFor } from "./ctx.ts";
 import {
   type WorktreeFacts,
   classifyWorktree,
   dirtyPaths,
+  doctorCommand,
   failingLineCount,
   logIsFailing,
   notifyVerdict,
   parseWorktrees,
+  staleClaims,
 } from "./doctor.ts";
+import type { Claim } from "./items.ts";
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const NOW = Date.parse("2026-11-19T12:00:00.000Z");
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
 function facts(overrides: Partial<WorktreeFacts> = {}): WorktreeFacts {
   return {
@@ -106,4 +116,88 @@ test("the notify check fails when nothing can reach the owner", () => {
   expect(lost.summary).toContain("Factory brief 2026-11-22");
   expect(notifyVerdict(true, '{"title":"x","delivered":true}').severity).toBe("ok");
   expect(notifyVerdict(true, "garbage").severity).toBe("warn");
+});
+
+const claimAt = (by: string, ageMs: number): Claim => ({ by, at: ago(ageMs) });
+
+test("a claim older than two hours whose worker heartbeat is gone is stale", () => {
+  const claims = { "me/app#12": claimAt("app-i12", 3 * HOUR) };
+  expect(staleClaims(claims, {}, NOW)).toEqual([{ ref: "me/app#12", by: "app-i12", ageMs: 3 * HOUR }]);
+});
+
+test("a claim younger than two hours survives a missing heartbeat", () => {
+  expect(staleClaims({ "me/app#12": claimAt("app-i12", HOUR) }, {}, NOW)).toEqual([]);
+});
+
+test("a beating worker holds its claim past two hours", () => {
+  const claims = { "me/app#12": claimAt("app-i12", 5 * HOUR) };
+  const beating = { "app-i12": { state: "tool", since: ago(2 * HOUR - HOUR) } };
+  expect(staleClaims(claims, beating, NOW)).toEqual([]);
+
+  const silent = { "app-i12": { state: "tool", since: ago(3 * HOUR) } };
+  expect(staleClaims(claims, silent, NOW)).toHaveLength(1);
+});
+
+test("a worker that ended releases its claim even with a fresh heartbeat", () => {
+  const claims = { "me/app#12": claimAt("app-i12", 3 * HOUR) };
+  const ended = { "app-i12": { state: "ended", since: ago(HOUR) } };
+  expect(staleClaims(claims, ended, NOW)).toEqual([{ ref: "me/app#12", by: "app-i12", ageMs: 3 * HOUR }]);
+});
+
+test("claims are read by their own `by` key, one heartbeat per worker", () => {
+  const claims = {
+    "me/app#12": claimAt("app-i12", 3 * HOUR),
+    "me/app#13": claimAt("app-b2", 3 * HOUR),
+  };
+  const beats = { "app-i12": { state: "tool", since: ago(HOUR) } };
+  expect(staleClaims(claims, beats, NOW).map((claim) => claim.ref)).toEqual(["me/app#13"]);
+});
+
+test("doctor --only claims names the claim and the release command", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-doctor-"));
+  try {
+    const paths = pathsFor(home);
+    mkdirSync(paths.state, { recursive: true });
+    writeFileSync(
+      join(paths.state, "claims.json"),
+      JSON.stringify({ "me/app#12": claimAt("app-i12", 3 * HOUR) } satisfies Record<string, Claim>),
+    );
+    let issueState = "open";
+    const ctx: Ctx = {
+      exec: async (cmd, args) => {
+        if (cmd === "gh" && args.includes("repos/me/app/issues/12")) {
+          return { code: 0, stdout: `HTTP/2.0 200 OK\n\n${JSON.stringify({ number: 12, state: issueState })}`, stderr: "" };
+        }
+        throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+      },
+      env: {},
+      paths,
+      now: () => NOW,
+      sleep: async () => {},
+      progress: () => {},
+      fetch: async () => new Response(""),
+      cwd: home,
+    };
+
+    const stale = await doctorCommand(["--only", "claims"], ctx);
+    expect(stale.lines[0]).toBe(
+      "WARN claims: stale claim me/app#12 by app-i12 (3h) — fix: factory item release me/app#12",
+    );
+    expect(stale.lines.at(-1)).toBe("DOCTOR: 0 fail, 1 warn, 0 ok");
+
+    // The worker merged and its PR closed the issue: a leftover ledger entry is not a stuck claim.
+    issueState = "closed";
+    expect((await doctorCommand(["--only", "claims"], ctx)).lines.at(-1)).toBe("DOCTOR: 0 fail, 0 warn, 1 ok");
+    issueState = "open";
+
+    mkdirSync(join(paths.state, "heartbeat"), { recursive: true });
+    writeFileSync(
+      join(paths.state, "heartbeat", "app-i12.json"),
+      JSON.stringify({ key: "app-i12", state: "tool", since: ago(HOUR) }),
+    );
+    const held = await doctorCommand(["--only", "claims"], ctx);
+    expect(held.lines.at(-1)).toBe("DOCTOR: 0 fail, 0 warn, 1 ok");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

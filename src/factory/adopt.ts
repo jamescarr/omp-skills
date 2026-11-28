@@ -12,7 +12,19 @@ import {
   reposFile,
   resolveDir,
   run,
+  runJson,
 } from "./ctx.ts";
+import { LABELS } from "./items.ts";
+
+/** The queue labels in one repository, as the labels the factory needs and as `--apply` left them. */
+export interface LabelReport {
+  /** Labels of `LABELS` the repository already had. */
+  present: number;
+  /** Labels of `LABELS` it lacked; 0 once `--apply` ran. */
+  missing: number;
+  /** Labels `--apply` created or refreshed; 0 without it. */
+  ensured: number;
+}
 
 /** What `factory adopt` found in one repository, and whether it changed it. */
 export interface AdoptReport {
@@ -25,6 +37,7 @@ export interface AdoptReport {
   prWorkflow: boolean;
   agentsWorktrees: "yes" | "no" | "missing";
   miseCheck: "yes" | "no" | "missing";
+  labels: LabelReport;
 }
 
 async function hasPrWorkflow(root: string): Promise<boolean> {
@@ -54,6 +67,36 @@ async function register(ctx: Ctx, path: string): Promise<void> {
 
 const USAGE = "usage: factory adopt <dir> [--apply]";
 
+interface LabelRow {
+  name: string;
+}
+
+/** Without `--apply`: one `gh label list`, and the queue labels the repository lacks. */
+async function countLabels(ctx: Ctx, root: string): Promise<LabelReport> {
+  const rows = await runJson<LabelRow[]>(ctx, "gh", ["label", "list", "--json", "name", "--limit", "200"], {
+    cwd: root,
+  });
+  const names = new Set(rows.map((row) => row.name));
+  const missing = LABELS.filter((label) => !names.has(label.name)).length;
+  return { present: LABELS.length - missing, missing, ensured: 0 };
+}
+
+/**
+ * `--apply`: create every queue label in the repository. `gh label create … --force` updates one that
+ * already exists, so this is safe to repeat and a repository that has none is fixed by the same call.
+ */
+async function ensureLabels(ctx: Ctx, root: string): Promise<LabelReport> {
+  for (const label of LABELS) {
+    await run(
+      ctx,
+      "gh",
+      ["label", "create", label.name, "--color", label.color, "--description", label.description, "--force"],
+      { cwd: root },
+    );
+  }
+  return { present: LABELS.length, missing: 0, ensured: LABELS.length };
+}
+
 export const adoptCommand: Command = async (args, ctx): Promise<Outcome> => {
   const { positionals, values } = parseCommandArgs(args, USAGE, { apply: { type: "boolean" } }, { min: 1, max: 1 });
   const apply = values.apply === true;
@@ -77,6 +120,8 @@ export const adoptCommand: Command = async (args, ctx): Promise<Outcome> => {
   const agentsWorktrees = await fileState(repo.root, "AGENTS.md", "Worktrees");
   const miseCheck = await fileState(repo.root, ".mise.toml", "[tasks.check]");
 
+  const labels = apply ? await ensureLabels(ctx, repo.root) : await countLabels(ctx, repo.root);
+
   return {
     code: 0,
     lines: [
@@ -84,6 +129,9 @@ export const adoptCommand: Command = async (args, ctx): Promise<Outcome> => {
       `pr workflow: ${prWorkflow ? "yes" : "no"}`,
       `AGENTS.md worktrees: ${agentsWorktrees}`,
       `mise check task: ${miseCheck}`,
+      labels.ensured > 0
+        ? `labels: ${labels.ensured} ensured`
+        : `labels: missing ${labels.missing} (rerun with --apply)`,
       `ADOPT: ${alreadyRegistered ? "already registered" : "registered"} ${path}`,
     ],
     json: {
@@ -94,6 +142,7 @@ export const adoptCommand: Command = async (args, ctx): Promise<Outcome> => {
       prWorkflow,
       agentsWorktrees,
       miseCheck,
+      labels,
     } satisfies AdoptReport,
   };
 };

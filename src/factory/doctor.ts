@@ -12,6 +12,8 @@ import {
   registeredRepos,
 } from "./ctx.ts";
 import { readFuel } from "./fuel.ts";
+import { ghRequest, jsonOf } from "./gh.ts";
+import { type Claim, type RawIssue, readClaims } from "./items.ts";
 import { mainHealth } from "./land.ts";
 import { webhookUrl } from "./notify.ts";
 
@@ -33,6 +35,7 @@ const LOG_WINDOW = 20;
 const LOG_FAILING_MIN = 10;
 const STALE_DRAFT_MS = 7 * 86_400_000;
 const STALE_CRON_MS = 86_400_000;
+const CLAIM_STALE_MS = 2 * 3_600_000;
 const SESSION_WARN = /error|unreachable|failed|not known/i;
 
 function firstLine(text: string): string {
@@ -658,6 +661,81 @@ async function checkFences(ctx: Ctx): Promise<Row[]> {
     : [ok(`${count}/${FENCE_BUDGET} top-level rules`)];
 }
 
+/** The fields of `STATE/heartbeat/<key>.json` that claim staleness reads. */
+export interface ClaimHeartbeat {
+  state?: string;
+  since?: string;
+}
+
+export interface StaleClaim {
+  ref: string;
+  by: string;
+  /** Age of the claim; NaN when its `at` is not a timestamp. */
+  ageMs: number;
+}
+
+/**
+ * Claims whose worker is gone. A claim only rots when it is over two hours old and the worker that
+ * took it is not beating: the guard writes `STATE/heartbeat/<by>.json` for a claim's `by` exactly as
+ * it does for a plan bullet, so a missing file, a beat older than two hours, or an `ended` worker all
+ * mean the item is held by nobody and `factory item release` should put it back in the queue.
+ */
+export function staleClaims(
+  claims: Record<string, Claim>,
+  heartbeats: Record<string, ClaimHeartbeat | undefined>,
+  nowMs: number,
+): StaleClaim[] {
+  const stale: StaleClaim[] = [];
+  for (const [ref, claim] of Object.entries(claims)) {
+    const started = Date.parse(claim.at);
+    const ageMs = Number.isNaN(started) ? Number.NaN : nowMs - started;
+    if (!Number.isNaN(ageMs) && ageMs <= CLAIM_STALE_MS) continue;
+    const beat = heartbeats[claim.by];
+    if (beat !== undefined && beat.state !== "ended") {
+      const beatAt = beat.since === undefined ? Number.NaN : Date.parse(beat.since);
+      if (!Number.isNaN(beatAt) && nowMs - beatAt <= CLAIM_STALE_MS) continue;
+    }
+    stale.push({ ref, by: claim.by, ageMs });
+  }
+  return stale.sort((a, b) => a.ref.localeCompare(b.ref));
+}
+
+function beatsFor(ctx: Ctx, keys: string[]): Record<string, ClaimHeartbeat | undefined> {
+  const beats: Record<string, ClaimHeartbeat | undefined> = {};
+  for (const key of keys) {
+    try {
+      const file = join(ctx.paths.state, "heartbeat", `${key}.json`);
+      beats[key] = JSON.parse(readFileSync(file, "utf8")) as ClaimHeartbeat;
+    } catch {
+      beats[key] = undefined;
+    }
+  }
+  return beats;
+}
+
+async function checkClaims(ctx: Ctx): Promise<Row[]> {
+  const claims = readClaims(ctx);
+  const refs = Object.keys(claims);
+  if (refs.length === 0) return [ok("no claims from this machine", "factory item claim <ref> --by <who>")];
+  const by = [...new Set(refs.map((ref) => claims[ref]?.by ?? ""))].filter((key) => key !== "");
+  const stale = staleClaims(claims, beatsFor(ctx, by), ctx.now());
+  // A merged item's PR closed the issue; its leftover ledger entry is not a stuck claim.
+  const open: StaleClaim[] = [];
+  for (const claim of stale) {
+    const [repo, number] = claim.ref.split("#");
+    const res = await ghRequest(ctx, ctx.cwd, "GET", `repos/${repo}/issues/${number}`);
+    if (res.status === 200 && jsonOf<RawIssue>(res, claim.ref).state === "closed") continue;
+    open.push(claim);
+  }
+  if (open.length === 0) return [ok(`${refs.length} claims, none stuck`)];
+  return open.map((claim) =>
+    warn(
+      `stale claim ${claim.ref} by ${claim.by} (${Number.isNaN(claim.ageMs) ? "?" : formatAge(claim.ageMs)})`,
+      `factory item release ${claim.ref}`,
+    ),
+  );
+}
+
 /**
  * Delivery is the factory's only channel to the owner: a brief, alert or plan-loop table that
  * is logged but not delivered looks exactly like one nobody acted on. The newest `notify.log`
@@ -713,6 +791,7 @@ const CHECKS: Array<{ id: string; run: (ctx: Ctx, roots: string[]) => Promise<Ro
   { id: "disk", run: (ctx) => checkDisk(ctx) },
   { id: "fuel", run: (ctx) => checkFuel(ctx) },
   { id: "fences", run: (ctx) => checkFences(ctx) },
+  { id: "claims", run: (ctx) => checkClaims(ctx) },
   { id: "notify", run: (ctx) => checkNotify(ctx) },
   { id: "sync", run: (ctx) => checkSync(ctx) },
 ];

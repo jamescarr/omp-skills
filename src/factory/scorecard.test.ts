@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { median, parseSession, redHours, type RunRow, summarizeNotifyLog } from "./scorecard.ts";
+import { itemLinked, median, parseSession, redHours, type RunRow, summarizeNotifyLog } from "./scorecard.ts";
 
 /** One transcript line in the shape omp writes under AGENT/sessions/<project>/. */
 function message(role: "user" | "assistant" | "toolResult", text: string): string {
@@ -99,6 +99,31 @@ describe("redHours", () => {
       run("Nightly", "cancelled", "2026-11-19T09:00:00.000Z", "2026-11-19T09:01:00.000Z"),
     ];
     expect(redHours(runs, NOW, false)).toBeCloseTo((7_200 - 300) / 3_600, 6);
+  });
+});
+
+describe("itemLinked", () => {
+  const closes = (numbers: number[]) => ({ closingIssuesReferences: numbers.map((number) => ({ number })) });
+  const FACTORY = new Set([12, 34]);
+
+  test("a PR that closes a factory item counts", () => {
+    expect(itemLinked([closes([12])], FACTORY)).toHaveLength(1);
+  });
+
+  test("one factory item among several closed issues is enough", () => {
+    expect(itemLinked([closes([7, 34])], FACTORY)).toHaveLength(1);
+  });
+
+  test("a PR that closes only non-factory issues does not count", () => {
+    expect(itemLinked([closes([7, 8])], FACTORY)).toHaveLength(0);
+  });
+
+  test("a PR that closes nothing does not count", () => {
+    expect(itemLinked([closes([]), {}], FACTORY)).toHaveLength(0);
+  });
+
+  test("a repository without factory items has no item work", () => {
+    expect(itemLinked([closes([12])], new Set<number>())).toHaveLength(0);
   });
 });
 
