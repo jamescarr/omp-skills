@@ -9,6 +9,7 @@ After every run that changes files in a git repository, finish by committing, pu
 - Low-risk lane: once CI on the draft is green (or the repo has none), run `factory risk <PR>`. If it prints `RISK: low-risk`, dispatch one `reviewer` task on the PR diff. When it reports no priority 0 or 1 finding, run `gh pr ready <PR>` and then `factory pr-land <PR>` with no bash deadline (add `--allow-no-checks` only when the classes are exactly `docs`), and report the merge. Any other outcome leaves the PR a draft; say why.
 - Outside the low-risk lane, never mark a PR ready and never merge it until I ask in a prompt. When I ask, merge with `factory pr-land <PR>`, not `gh pr merge`.
 - If the branch already has a PR, the push updates it. Do not open a second one.
+- When the work matches an open issue labelled `factory`, the PR body says `Fixes #<n>`. A request bigger than one PR, or a follow-up that is not for now, becomes `factory` issues (`factory item add`, or a plan and `factory plan-import`), not a note in chat.
 - If a step fails (no remote, `gh` not authenticated, hook failure), report the exact error and stop.
 
 # Accounts and credentials
