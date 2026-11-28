@@ -715,7 +715,7 @@ export function syncVerdict(facts: SyncFacts): Row {
   if (facts.published !== undefined && !facts.publishedContained) {
     return warn(
       `checkout ${head.slice(0, 8)} is behind origin/main ${facts.published.slice(0, 8)}: installed factory is stale`,
-      `cd ${root} && git switch main && git pull --ff-only && bun install && bun run sync`,
+      `cd ${root} && git switch main && git pull --ff-only origin main && git branch --set-upstream-to=origin/main main && bun install && bun run sync`,
     );
   }
   return ok(`agent files match ${head.slice(0, 8)}${facts.published === undefined ? " (origin/main unreadable)" : ""}`);

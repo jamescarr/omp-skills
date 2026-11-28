@@ -1,4 +1,8 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Ctx, pathsFor } from "./ctx.ts";
 import {
   type WorktreeFacts,
   classifyWorktree,
@@ -6,8 +10,9 @@ import {
   failingLineCount,
   logIsFailing,
   notifyVerdict,
-  syncVerdict,
   parseWorktrees,
+  runDoctor,
+  syncVerdict,
 } from "./doctor.ts";
 
 const DAY = 86_400_000;
@@ -116,8 +121,41 @@ test("the sync check catches a checkout left behind origin/main even when last-s
   const behind = syncVerdict({ ...base, published: "bbbb2222", publishedContained: false });
   expect(behind.severity).toBe("warn");
   expect(behind.summary).toContain("behind origin/main bbbb2222");
-  expect(behind.fix).toContain("git switch main && git pull --ff-only");
+  expect(behind.fix).toContain("git switch main && git pull --ff-only origin main");
   expect(syncVerdict({ ...base, synced: "cccc3333" }).summary).toContain("agent files are from cccc3333");
   expect(syncVerdict({ ...base, synced: undefined }).severity).toBe("warn");
   expect(syncVerdict({ ...base, published: undefined }).severity).toBe("ok");
+});
+
+test("doctor --only sync reads origin/main from the remote; an unknown remote commit means behind", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-doctor-sync-"));
+  try {
+    mkdirSync(join(home, ".local", "state", "factory"), { recursive: true });
+    writeFileSync(join(home, ".local", "state", "factory", "last-sync"), "aaaa1111\n");
+    const ctx: Ctx = {
+      exec: async (cmd, args) => {
+        if (cmd === "git" && args.includes("rev-parse")) return { code: 0, stdout: "aaaa1111\n", stderr: "" };
+        if (cmd === "git" && args.includes("ls-remote")) {
+          return { code: 0, stdout: "bbbb2222\trefs/heads/main\n", stderr: "" };
+        }
+        // The remote commit was never fetched, so git cannot even resolve it.
+        if (cmd === "git" && args.includes("merge-base")) {
+          return { code: 128, stdout: "", stderr: "fatal: Not a valid commit name bbbb2222" };
+        }
+        throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+      },
+      env: {},
+      paths: pathsFor(home),
+      now: () => 0,
+      sleep: async () => {},
+      progress: () => {},
+      fetch: async () => new Response(""),
+      cwd: home,
+    };
+    const [row] = await runDoctor(ctx, "sync");
+    expect(row?.severity).toBe("warn");
+    expect(row?.summary).toContain("behind origin/main bbbb2222");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
