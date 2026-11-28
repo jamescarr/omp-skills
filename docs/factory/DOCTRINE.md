@@ -26,13 +26,13 @@ Speed moves the bottleneck downstream. Merged PRs per week (author:@me) went 16 
 
 | Bottleneck | Evidence (baseline) | Governor |
 | --- | --- | --- |
-| Fuel | One Claude Max 20x account; 7-day usage hit 100% twice in 30 days. 2026-11-07: a `429` with `retry-after` 11.4 h killed workers and orchestrator; cycle-54 work sat uncommitted for 12 days. | `factory fuel` stops the loop at 90% of any Claude window (`FACTORY_FUEL_STOP_PCT`), alerts, and prints the resume command. Workers that hit a limit pause instead of failing. Interrupted work is committed as a resume point. |
+| Fuel | One Claude Max 20x account; 7-day usage hit 100% twice in 30 days. 2026-11-07: a `429` with `retry-after` 11.4 h killed workers and orchestrator; cycle-54 work sat uncommitted for 12 days. | `factory fuel` stops the loop at 98% of any Claude window (`FACTORY_FUEL_STOP_PCT`), alerts, and prints the resume command. Workers that hit a limit pause instead of failing. Interrupted work is committed as a resume point. |
 | Validation | Santati rewrite plan 64: 37/37 bullets merged, then a smoke test found consumer boot, blank env and `.env` loading failures. Outcomes tracked the *Done when* lines. | `factory plan-lint` (E3) refuses bullets without *Done when*; the plan-authoring skill requires *Proof* and a demo bullet last; Tinderbox apps gate on a dev boot. |
 | Human queue | 5 open draft PRs (oldest 2026-10-11); "merge all open PRs" typed by hand. | Low-risk lane in `RULES.md`: deps/ci/tests/private docs PRs land after one review and green CI. The queue holds only taste decisions. |
 | Red default branch | ankusa: last 40 push `CI` runs 18 success, 13 failure, 9 cancelled; red after 16 of 46 merges; PR #150 merged 3m49s after opening, with no checks, then 4 jobs failed. | `factory pr-land` cannot merge without checks (exit 12), merges with `--match-head-commit`, then watches the default branch; the worker repairs once, then the loop stops the line. Preflight refuses a red default branch. |
 | Liveness | 10 archived "are we stuck?" prompts. | Heartbeats from `factory-guard`; `factory status` flags STALLED; `!factory status` in any session. |
 
-Fuel is the first constraint ("every problem is a fuel problem"): allocate intelligence, do not assume it is free. Cheap models do routine roles (brief on DeepSeek); Opus/Fable plan and review.
+Fuel is the first constraint ("every problem is a fuel problem"): allocate intelligence, do not assume it is free. Cheap models do routine roles (Haiku for labels, captions and other side calls); Opus/Fable plan and review.
 
 ## 3. Tending
 
