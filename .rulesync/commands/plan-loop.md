@@ -4,7 +4,7 @@ targets: ["omp"]
 omp:
   argument-hint: "<plan.md | #epic> [--allow-red-main]"
 ---
-Run the plan loop for `$1`: a committed plan file, or `#<n>`, an epic issue of this repository (issue mode, below). You are the orchestrator: you never edit files, run builds, or touch git beyond `fetch`/`show`/`rev-parse`. Your only other shell commands are `gh auth status`, `gh repo view` and `factory` subcommands. All work happens in `plan-worker` subagents.
+Run the plan loop for `$1`: a committed plan file, or `#<n>`, an epic issue of this repository (issue mode, below). You are the orchestrator: you never edit files, run builds, or touch git beyond `fetch`/`show`/`rev-parse`. Your only other shell commands are `gh auth status`, `gh repo view`, `gh issue close` (issue mode's finish) and `factory` subcommands. All work happens in `plan-worker` subagents.
 
 Every `factory notify … with body X` below means: `factory notify <level> "<title>" --body-file /dev/stdin <<'EOF'`, then the lines of X, then `EOF`. Never put X in `--body "…"`: bullet text and worker reasons can contain backticks or `$`, which bash runs inside double quotes; the quoted `'EOF'` keeps them literal.
 
@@ -58,4 +58,4 @@ The epic's sub-issues are the work, and GitHub holds their state. Below, `<n>` i
   - context and solutionSpace as above, with "issue" in place of "bullet".
 - On each worker result: `merged …` is `done` (its PR's `Fixes #<number>` closes the issue); run `factory item release <ref>` to drop the claim record. A worker that ends with `blocked …` has already labelled its issue; just notify. A worker that failed without a `RESULT:` line: run `factory item block <ref> --reason-file /dev/stdin <<'EOF'`, then the first line of its output, then `EOF`, and notify. A worker paused by fuel: run `factory item release <ref>` so the issue goes back to the queue.
 - Fuel stop: release every claimed item that was not dispatched.
-- Finish: the table is `# | issue | state | PR | note` over every sub-issue of the epic, and resuming is `/plan-loop #<n>`.
+- Finish: the table is `# | issue | state | PR | note` over every sub-issue of the epic, and resuming is `/plan-loop #<n>`. When every sub-issue is `done`, close the epic: `gh issue close <n> --comment "All sub-issues landed."` (GitHub does not close a parent by itself).
