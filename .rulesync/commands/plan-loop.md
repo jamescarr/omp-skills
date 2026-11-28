@@ -1,15 +1,15 @@
 ---
-description: Walk a committed checklist plan with up to 3 plan-worker agents; each bullet is planned, implemented, reviewed once, and landed through `factory pr-land` before its slot takes the next bullet; stops cleanly on a fuel limit or a red default branch
+description: Walk a committed checklist plan, or the issues of a factory epic, with up to 3 plan-worker agents; each bullet or issue is planned, implemented, reviewed once, and landed through `factory pr-land` before its slot takes the next; stops cleanly on a fuel limit or a red default branch
 targets: ["omp"]
 omp:
-  argument-hint: "<plan.md> [--allow-red-main]"
+  argument-hint: "<plan.md | #epic> [--allow-red-main]"
 ---
-Run the plan loop for the committed plan `$1`. You are the orchestrator: you never edit files, run builds, or touch git beyond `fetch`/`show`/`rev-parse`. Your only other shell commands are `gh auth status`, `gh repo view` and `factory` subcommands. All work happens in `plan-worker` subagents.
+Run the plan loop for `$1`: a committed plan file, or `#<n>`, an epic issue of this repository (issue mode, below). You are the orchestrator: you never edit files, run builds, or touch git beyond `fetch`/`show`/`rev-parse`. Your only other shell commands are `gh auth status`, `gh repo view` and `factory` subcommands. All work happens in `plan-worker` subagents.
 
 Every `factory notify … with body X` below means: `factory notify <level> "<title>" --body-file /dev/stdin <<'EOF'`, then the lines of X, then `EOF`. Never put X in `--body "…"`: bullet text and worker reasons can contain backticks or `$`, which bash runs inside double quotes; the quoted `'EOF'` keeps them literal.
 
 ## Preflight (stop with a one-line reason on any failure)
-1. `$1` is non-empty; otherwise reply `usage: /plan-loop <plan.md> [--allow-red-main]` and stop.
+1. `$1` is non-empty; otherwise reply `usage: /plan-loop <plan.md | #epic> [--allow-red-main]` and stop.
 2. REPO_ROOT = `git rev-parse --show-toplevel`; REPO = basename of REPO_ROOT.
 3. `gh auth status` succeeds.
 4. BASE = `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
@@ -48,3 +48,14 @@ Dispatch nothing more. Keep calling `wait` until no worker is in flight, handlin
 
 ## Finish
 When nothing is in flight and nothing is `ready`, or after a stop, build one table: `# | bullet | state | PR | note`, covering every bullet. List `blocked` and `paused` bullets first, each with its reason and the leftover worktree path. Do not retry blocked bullets. When anything is `paused` or the line was stopped, end it with `Resume: /plan-loop $1`. Run `factory notify info "plan-loop finished (REPO)"` with body the line `<done>/<total> done, <blocked> blocked, <paused> paused` followed by the table. Then reply with the table. Once anything is dispatched, this table is your only turn-ending reply: under `omp -p` only the last reply is printed, so if any message arrives after it (an advisor note, a reminder), answer it in one line if needed and then reply again with exactly the same table as the last thing you write.
+
+## Issue mode (`$1` is `#<n>`)
+The epic's sub-issues are the work, and GitHub holds their state. Everything above applies, with these replacements:
+- Preflight 5 and 6: instead, `factory item list --repo REPO_ROOT --parent <n> --json` must list at least one item; otherwise stop with "epic #<n> has no factory sub-issues (run `factory plan-import`)".
+- Bullets: the source of truth is `factory item list --repo REPO_ROOT --parent <n> --json`, rerun after every worker result. Its states are `done` (closed), `ready`, `waiting` (open blockers), `claimed`, `blocked`, `needs-owner`. Never compute them yourself. You add `in-flight` and `paused: fuel`. Before the first dispatch, an item that is `claimed` with `claimedBy` equal to `REPO-i<number>` was claimed by an earlier run of this loop that stopped: run `factory item release <ref>` so it can be dispatched again (its worker resumes from the branch it left). Items claimed by anyone else are not yours: leave them alone.
+- Dispatch, for each ready item, lowest number first: run `factory item claim <ref> --by REPO-i<number> --repo REPO_ROOT`. Exit 50 means someone else took it or it changed state: skip it. On exit 0 dispatch one `plan-worker` with
+  - task: "ITEM=<ref>; ITEM_NUM=<number>; ITEM_TITLE=<title>; RISK_HIGH=<yes when riskHigh is true, else no>; BASE=<BASE>; REPO_ROOT=<REPO_ROOT>; WORKTREE=<REPO_ROOT>/../<REPO>.plan-loop/i<number>; BRANCH=item/i<number>; LOCK=<lock path>. Follow your plan-worker procedure in item mode for this one issue."
+  - context and solutionSpace as above, with "issue" in place of "bullet".
+- On each worker result: `merged …` is `done` (its PR's `Fixes #<number>` closes the issue); run `factory item release <ref>` to drop the claim record. A worker that ends with `blocked …` has already labelled its issue; just notify. A worker that failed without a `RESULT:` line: run `factory item block <ref> --reason-file /dev/stdin <<'EOF'`, then the first line of its output, then `EOF`, and notify. A worker paused by fuel: run `factory item release <ref>` so the issue goes back to the queue.
+- Fuel stop: release every claimed item that was not dispatched.
+- Finish: the table is `# | issue | state | PR | note` over every sub-issue of the epic, and resuming is `/plan-loop #<n>`.

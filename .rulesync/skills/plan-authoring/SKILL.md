@@ -56,7 +56,12 @@ The last bullet is an end-to-end pass along a user path: run the app, exercise t
    - `E2` bad `after`: a number that does not exist, points at itself, or forms a cycle.
    - `E3` an unchecked bullet with neither `Done when` in its block nor a `### <n>. ` heading.
 2. Read the bullets as a worker would: could you start each one without asking a question? If not, ask the owner now, with the `ask` tool, before committing.
-3. Commit and push the plan to the default branch (or merge its PR) before `/plan-loop <plan>`: the loop reads only `origin/<default branch>`.
+3. Commit and push the plan to the default branch (or merge its PR): everything downstream reads `origin/<default branch>`.
+4. Turn it into the queue: `factory plan-import <plan> --committed` creates an epic issue, one sub-issue per unchecked bullet, and a blocked-by link for each `(after: …)`; rerunning it creates only what is missing. Then run `/plan-loop #<epic>`. `/plan-loop <plan>` still walks the file directly, but issues are where the owner, the scorecard and later dispatchers see the work.
+
+## Small asks become issues too
+
+A request that is one PR but not now (a follow-up, a review finding, an idea) goes in the queue instead of a note: `factory item add --title <t> --body-file <file> [--after <n>] [--size s|m|l]`, with the same *Change* / *Done when* / *Proof* body. Add `--risk-high` when the owner must merge it (schema or data changes, pricing, public copy, anything hard to undo).
 
 ## Don't
 
