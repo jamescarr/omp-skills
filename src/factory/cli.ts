@@ -5,9 +5,11 @@ import { type Command, type Ctx, defaultCtx, Fail } from "./ctx.ts";
 import { doctorCommand } from "./doctor.ts";
 import { fuelCommand } from "./fuel.ts";
 import { gcCommand } from "./gc.ts";
+import { itemCommand } from "./items.ts";
 import { mainHealthCommand, prLandCommand } from "./land.ts";
 import { notifyCommand } from "./notify.ts";
 import { planLintCommand, planStateCommand } from "./plan.ts";
+import { planImportCommand } from "./plan-import.ts";
 import { riskCommand } from "./risk.ts";
 import { scorecardCommand } from "./scorecard.ts";
 import { statusCommand } from "./status.ts";
@@ -15,6 +17,8 @@ import { statusCommand } from "./status.ts";
 const COMMANDS: Record<string, Command> = {
   "plan-lint": planLintCommand,
   "plan-state": planStateCommand,
+  "plan-import": planImportCommand,
+  item: itemCommand,
   "pr-land": prLandCommand,
   "main-health": mainHealthCommand,
   fuel: fuelCommand,
