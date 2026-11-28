@@ -34,6 +34,7 @@
     {"from": "prs", "to": "landing", "type": "event", "message": "PR ready"},
     {"from": "events", "to": "landing", "type": "event", "message": "CI / review"},
     {"from": "landing", "to": "fixer", "type": "command", "message": "Fix PR"},
+    {"from": "fixer", "to": "landing", "type": "reply", "message": "Pushed", "label": "re-check"},
     {"from": "landing", "to": "main", "type": "command", "message": "Squash-merge", "label": "low tier, green"},
     {"from": "landing", "to": "owner", "type": "command", "message": "Merge?", "label": "risk:high", "route": "above"},
     {"from": "parked", "to": "owner", "type": "command", "message": "Needs you", "route": "ortho"},
