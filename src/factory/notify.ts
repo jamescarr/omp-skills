@@ -8,6 +8,7 @@ export type Via = "slack" | "github";
 
 const LEVELS: Level[] = ["info", "warn", "alert"];
 const MAX_BODY = 3000;
+const GH_TIMEOUT_MS = 60_000;
 const INBOX_TITLE = "Factory inbox";
 const INBOX_BODY =
   "Notifications from `factory notify` land here as comments while no Slack webhook is configured " +
@@ -47,9 +48,16 @@ export async function inboxRepo(ctx: Ctx): Promise<string | undefined> {
     if (first !== undefined && first !== "") return first;
   }
   const root = join(import.meta.dir, "..", "..");
-  const view = await ctx.exec("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], { cwd: root });
+  const view = await ctx.exec("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], { cwd: root, timeoutMs: GH_TIMEOUT_MS });
   const name = view.code === 0 ? view.stdout.trim() : "";
   return name === "" ? undefined : name;
+}
+
+/** Briefs name private repositories, PRs and people: the inbox never lives in a public repository. */
+async function isPrivateRepo(ctx: Ctx, repo: string): Promise<boolean | string> {
+  const view = await ctx.exec("gh", ["repo", "view", repo, "--json", "isPrivate", "-q", ".isPrivate"], { timeoutMs: GH_TIMEOUT_MS });
+  if (view.code !== 0) return `gh repo view ${repo}: ${firstLine(view.stderr) || `exit ${view.code}`}`;
+  return view.stdout.trim() === "true";
 }
 
 interface InboxCache {
@@ -78,7 +86,14 @@ function firstLine(text: string): string {
 
 /** The open `Factory inbox` issue's number, created when missing; a string is the reason there is none. */
 async function inboxIssue(ctx: Ctx, repo: string): Promise<number | string> {
-  const list = await ctx.exec("gh", ["issue", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", "number,title"]);
+  const priv = await isPrivateRepo(ctx, repo);
+  if (typeof priv === "string") return priv;
+  if (!priv) return `inbox repo ${repo} is public; set FACTORY_INBOX_REPO to a private repository`;
+  const list = await ctx.exec(
+    "gh",
+    ["issue", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", "number,title"],
+    { timeoutMs: GH_TIMEOUT_MS },
+  );
   if (list.code !== 0) return `gh issue list: ${firstLine(list.stderr) || `exit ${list.code}`}`;
   let rows: Array<{ number?: unknown; title?: unknown }>;
   try {
@@ -89,7 +104,7 @@ async function inboxIssue(ctx: Ctx, repo: string): Promise<number | string> {
   }
   const existing = rows.find((row) => row.title === INBOX_TITLE);
   if (existing !== undefined && typeof existing.number === "number") return existing.number;
-  const create = await ctx.exec("gh", ["issue", "create", "--repo", repo, "--title", INBOX_TITLE, "--body", INBOX_BODY]);
+  const create = await ctx.exec("gh", ["issue", "create", "--repo", repo, "--title", INBOX_TITLE, "--body", INBOX_BODY], { timeoutMs: GH_TIMEOUT_MS });
   if (create.code !== 0) return `gh issue create: ${firstLine(create.stderr) || `exit ${create.code}`}`;
   const number = /\/issues\/(\d+)\s*$/.exec(create.stdout.trim())?.[1];
   return number === undefined ? "gh issue create: no issue URL in its output" : Number(number);
@@ -106,7 +121,7 @@ async function deliverGithub(ctx: Ctx, text: string): Promise<NotifyResult> {
     number = found;
     await rememberInbox(ctx, { repo, number });
   }
-  const comment = await ctx.exec("gh", ["issue", "comment", String(number), "--repo", repo, "--body", text]);
+  const comment = await ctx.exec("gh", ["issue", "comment", String(number), "--repo", repo, "--body", text], { timeoutMs: GH_TIMEOUT_MS });
   if (comment.code === 0) return { delivered: true, via: "github" };
   // A closed or deleted inbox is found again (or recreated) on the next call.
   await rememberInbox(ctx, undefined);

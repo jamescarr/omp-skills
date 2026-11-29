@@ -58,8 +58,9 @@ async function fixture(opts: FixtureOptions = {}) {
 
 const INBOX = { FACTORY_INBOX_REPO: "o/factory" };
 
-/** A `gh` that already has inbox issue #12 and accepts comments on it. */
+/** A `gh` that already has inbox issue #12 in a private repository and accepts comments on it. */
 function inboxGh(args: string[]): ExecResult | undefined {
+  if (args[0] === "repo" && args[1] === "view" && args[2] === "o/factory") return { code: 0, stdout: "true\n", stderr: "" };
   if (args[0] === "issue" && args[1] === "list") {
     return { code: 0, stdout: JSON.stringify([{ number: 3, title: "Other" }, { number: 12, title: "Factory inbox" }]), stderr: "" };
   }
@@ -166,6 +167,7 @@ describe("notifyCommand", () => {
     const outcome = await notifyCommand(["alert", "main red", "--body", "| # | state |\n| 1 | done |"], ctx);
     expect(outcome.lines.at(-1)).toBe("NOTIFY: delivered alert main red via github");
     expect(ghCalls).toEqual([
+      ["repo", "view", "o/factory", "--json", "isPrivate", "-q", ".isPrivate"],
       ["issue", "list", "--repo", "o/factory", "--state", "open", "--limit", "100", "--json", "number,title"],
       ["issue", "comment", "12", "--repo", "o/factory", "--body", "**[alert] main red**\n\n| # | state |\n| 1 | done |"],
     ]);
@@ -175,6 +177,7 @@ describe("notifyCommand", () => {
   test("no webhook posts straight to the inbox, remembers the issue, and recreates it after a failed comment", async () => {
     const created: string[][] = [];
     const gh = (args: string[]): ExecResult | undefined => {
+      if (args[0] === "repo" && args[1] === "view") return { code: 0, stdout: "true\n", stderr: "" };
       if (args[0] === "issue" && args[1] === "list") return { code: 0, stdout: "[]", stderr: "" };
       if (args[0] === "issue" && args[1] === "create") {
         created.push(args);
@@ -205,6 +208,22 @@ describe("notifyCommand", () => {
     }
     expect(ghCalls.filter((args) => args[1] === "list")).toHaveLength(1);
     expect(await readFile(join(ctx.paths.state, "inbox.json"), "utf8")).toBe("");
+  });
+
+  test("a public inbox repository is refused: briefs name private work", async () => {
+    const gh = (args: string[]): ExecResult | undefined =>
+      args[0] === "repo" && args[1] === "view" ? { code: 0, stdout: "false\n", stderr: "" } : undefined;
+    const { ctx, ghCalls } = await fixture({ env: INBOX, gh });
+    const stderr = captureStderr();
+    try {
+      const outcome = await notifyCommand(["info", "brief"], ctx);
+      expect(outcome.lines.at(-1)).toBe(
+        "NOTIFY: logged info brief (no webhook configured; inbox repo o/factory is public; set FACTORY_INBOX_REPO to a private repository)",
+      );
+    } finally {
+      stderr.restore();
+    }
+    expect(ghCalls.map((args) => args[1])).toEqual(["view"]);
   });
 
   test("a thrown fetch never leaks the URL it failed to reach", async () => {
