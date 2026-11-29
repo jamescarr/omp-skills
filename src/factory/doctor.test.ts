@@ -98,12 +98,14 @@ test("worktree porcelain and status parsing keep the data gc acts on", () => {
   expect(dirtyPaths(" M a.txt\n?? dir/\nR  old.txt -> new.txt\n")).toEqual(["a.txt", "dir/", "new.txt"]);
 });
 
-test("the notify check fails when nothing can reach the owner", () => {
-  expect(notifyVerdict(false, '{"delivered":true}').severity).toBe("fail");
+test("the notify check fails when the last notification reached nobody, webhook or not", () => {
+  expect(notifyVerdict(false, '{"delivered":true,"via":"github"}').severity).toBe("ok");
+  expect(notifyVerdict(false, undefined).severity).toBe("ok");
   expect(notifyVerdict(true, undefined).severity).toBe("ok");
   const lost = notifyVerdict(true, '{"ts":"2026-11-22T13:33:03.015Z","level":"info","title":"Factory brief 2026-11-22","delivered":false}');
   expect(lost.severity).toBe("fail");
   expect(lost.summary).toContain("Factory brief 2026-11-22");
+  expect(notifyVerdict(false, '{"title":"x","delivered":false}').fix).toContain("gh auth status");
   expect(notifyVerdict(true, '{"title":"x","delivered":true}').severity).toBe("ok");
   expect(notifyVerdict(true, "garbage").severity).toBe("warn");
 });

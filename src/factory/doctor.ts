@@ -661,22 +661,19 @@ async function checkFences(ctx: Ctx): Promise<Row[]> {
 /**
  * Delivery is the factory's only channel to the owner: a brief, alert or plan-loop table that
  * is logged but not delivered looks exactly like one nobody acted on. The newest `notify.log`
- * row decides; an empty log with a webhook is fine.
+ * row decides; without a webhook, notifications go to the `Factory inbox` GitHub issue.
  */
 export function notifyVerdict(hasWebhook: boolean, lastRow: string | undefined): Row {
-  if (!hasWebhook) {
-    return fail(
-      "no Slack webhook: every notification is logged and nobody receives it",
-      "write the webhook URL to ~/.config/factory/slack-webhook-url (or set FACTORY_SLACK_WEBHOOK_URL)",
-    );
-  }
-  if (lastRow === undefined) return ok("webhook configured; nothing sent yet");
-  const row = parseJson<{ ts?: string; title?: string; delivered?: boolean }>(lastRow);
+  const channel = hasWebhook ? "Slack webhook" : "GitHub inbox issue (no Slack webhook)";
+  if (lastRow === undefined) return ok(`${channel}; nothing sent yet`);
+  const row = parseJson<{ ts?: string; title?: string; delivered?: boolean; via?: string }>(lastRow);
   if (row === undefined) return warn("notify.log: newest row is not JSON", "inspect ~/.local/state/factory/notify.log");
-  if (row.delivered === true) return ok(`last notification delivered (${row.title ?? "untitled"})`);
+  if (row.delivered === true) return ok(`last notification delivered via ${row.via ?? "slack"} (${row.title ?? "untitled"})`);
   return fail(
     `last notification not delivered: ${row.title ?? "untitled"} at ${row.ts ?? "?"}`,
-    'factory notify info "doctor test" and check the webhook',
+    hasWebhook
+      ? 'factory notify info "doctor test" and check the webhook'
+      : 'factory notify info "doctor test" and read its reason; gh auth status; or write a webhook URL to ~/.config/factory/slack-webhook-url',
   );
 }
 
