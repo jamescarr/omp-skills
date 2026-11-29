@@ -10,7 +10,6 @@ Every rule that constrains agents, where it lives, and the incident that justifi
 | 4 | Open PRs as drafts | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): a draft is the owner's review queue. |
 | 5 | Low-risk lane: deps/ci/tests/private-docs drafts land after one review and green CI | `omp/RULES.md` | 2026-11-19 | The owner's queue filled with mechanical PRs (5 open drafts, oldest 2026-10-11); "merge all open PRs" typed by hand. |
 | 6 | Outside the lane, never ready or merge until asked; merge with `factory pr-land` | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): taste decisions stay with the owner. |
-| 7 | One PR per branch | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): duplicate PRs split review and CI. |
 | 9 | On a failing step, report the exact error and stop | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): the owner fixes auth and hook failures, not the agent. |
 | 10 | plan-worker cannot run `gh pr merge` (or the REST merge endpoint) | `omp/extensions/factory-guard.ts` | 2026-11-19 | ankusa PR #150 merged in 3m49s without checks. |
 | 11 | plan-worker cannot force-push | `omp/extensions/factory-guard.ts` | 2026-11-19 | ankusa PR #150 merged in 3m49s without checks: merge and history rules in prose did not hold, so they became mechanical. |
