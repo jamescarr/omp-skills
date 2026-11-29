@@ -15,7 +15,7 @@ Every `factory notify … with body X` below means: `factory notify <level> "<ti
 4. BASE = `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
 5. `git fetch origin`, then `git show origin/BASE:$1` must succeed. If it doesn't, stop with "plan not committed on origin/BASE". Always read the plan from `origin/BASE`, never the working tree.
 6. `factory plan-lint $1 --committed --repo REPO_ROOT` exits 0; otherwise stop with its first `LINT: error` line.
-7. `factory main-health --repo REPO_ROOT`: on exit 13 stop with its `MAIN:` line, unless `$2` is `--allow-red-main`.
+7. `factory main-health --repo REPO_ROOT`: on exit 13 stop with its `MAIN:` line, unless `$2` is `--allow-red-main`. On exit 16 (GitHub Actions is not starting jobs: billing) run `factory notify alert "fuel: plan-loop not started (REPO)"` with body the `MAIN:` line, and stop with it; `--allow-red-main` does not override this, since no PR can land without checks.
 8. `factory fuel`: on exit 30 run `factory notify alert "fuel: plan-loop not started (REPO)"` with body the FUEL line, and stop with the `FUEL:` line.
 
 ## Bullets
@@ -35,13 +35,15 @@ Then call `wait`; it returns when a worker finishes. Never end your turn while a
 1. Read the `RESULT:` line.
    - `merged <url> <sha>` or `merged <url> <sha> main-pending` → `done`.
    - `merged <url> <sha> main-red <run url>` → `done`, then go to "Stop the line".
+   - `merged <url> <sha> no-fuel` → `done`, then go to "Fuel stop" with reason `GitHub Actions is not starting jobs (billing)`.
+   - `paused <reason>` → `paused: fuel`, then go to "Fuel stop" with that reason. The worker left its PR open; a resumed loop lands it.
    - `blocked …` → `blocked` with that reason; run `factory notify warn "blocked: REPO b<n>"` with body the reason.
    - No `RESULT:` line, or the worker failed: if the failure text contains `429`, `rate_limit`, `rate limit`, `usage limit` or `quota`, mark the bullet `paused: fuel` and go to "Fuel stop". Otherwise `blocked: worker failed: <first line of its output>` and notify as above.
 2. `git fetch origin` and rerun `factory plan-state` to refresh states.
 3. Dispatch per "Dispatch".
 
 ## Fuel stop
-Dispatch nothing more. Keep calling `wait` until no worker is in flight, handling each result as above without dispatching. Every `ready` bullet becomes `paused: fuel`. Run `factory notify alert "fuel: plan-loop paused (REPO)"` with body `<FUEL line>. Resume: /plan-loop $1`. Go to "Finish".
+Dispatch nothing more. Keep calling `wait` until no worker is in flight, handling each result as above without dispatching. Every `ready` bullet becomes `paused: fuel`. Run `factory notify alert "fuel: plan-loop paused (REPO)"` with body `<the FUEL line, or the reason that brought you here>. Resume: /plan-loop $1`. Go to "Finish".
 
 ## Stop the line
 Dispatch nothing more. Keep calling `wait` until no worker is in flight, handling each result as above without dispatching. Run `factory notify alert "main red: plan-loop stopped (REPO)"` with body `<run url>. After BASE is green: /plan-loop $1`. Go to "Finish".

@@ -31,7 +31,8 @@ const PR_LAND_USAGE =
   "[--checks-timeout 3600] [--main-timeout 3600]";
 const MAIN_HEALTH_USAGE = "usage: factory main-health [--repo <dir>] [--wait]";
 
-export type MainVerdict = "green" | "red" | "pending" | "none";
+/** `no-fuel`: the newest failure is GitHub Actions refusing to start jobs (billing), not the code. */
+export type MainVerdict = "green" | "red" | "pending" | "none" | "no-fuel";
 
 export interface MainHealth {
   verdict: MainVerdict;
@@ -149,8 +150,8 @@ export function summarizePushRuns(runs: RunRow[], settle = false): { verdict: Ma
 }
 
 function mainHealthLine(health: { verdict: MainVerdict; url?: string }): string {
-  if (health.verdict !== "red") return `MAIN: ${health.verdict}`;
-  return health.url === undefined ? "MAIN: red" : `MAIN: red ${health.url}`;
+  if (health.verdict !== "red" && health.verdict !== "no-fuel") return `MAIN: ${health.verdict}`;
+  return health.url === undefined ? `MAIN: ${health.verdict}` : `MAIN: ${health.verdict} ${health.url}`;
 }
 
 /** One read of the default branch's push runs; never waits. `settle`: see summarizePushRuns. */
@@ -161,7 +162,10 @@ export async function mainHealth(ctx: Ctx, repo: GhRepo, settle = false): Promis
     ["run", "list", "--branch", repo.base, "--event", "push", "--limit", "30", "--json", RUN_FIELDS],
     { cwd: repo.root },
   );
-  const summary = summarizePushRuns(runs, settle);
+  let summary = summarizePushRuns(runs, settle);
+  if (summary.verdict === "red" && summary.url !== undefined && (await billingBlocked(ctx, repo.root, summary.url)) !== undefined) {
+    summary = { verdict: "no-fuel", url: summary.url };
+  }
   return { verdict: summary.verdict, url: summary.url, line: mainHealthLine(summary) };
 }
 
@@ -310,6 +314,58 @@ async function listPushRuns(ctx: Ctx, root: string, base: string): Promise<RunRo
   );
 }
 
+const BILLING_ANNOTATION = /not started because recent account payments have failed|spending limit needs to be increased/i;
+
+/** One row of `gh api repos/{owner}/{repo}/actions/runs/<id>/jobs`, reduced to what the billing check reads. */
+export interface JobRow {
+  id: number;
+  status: string;
+  conclusion: string | null;
+  steps: unknown[];
+}
+
+/** Jobs GitHub completed as failed without running a single step: nothing of the workflow ran. */
+export function unstartedJobs(jobs: JobRow[]): JobRow[] {
+  return jobs.filter((job) => job.status === "completed" && job.conclusion === "failure" && job.steps.length === 0);
+}
+
+/** The billing annotation among a check run's annotations, if that is why its job never started. */
+export function billingAnnotation(annotations: Array<{ message?: unknown }>): string | undefined {
+  const hit = annotations.find((row) => typeof row.message === "string" && BILLING_ANNOTATION.test(row.message));
+  return typeof hit?.message === "string" ? hit.message : undefined;
+}
+
+/**
+ * Why the run at `url` never ran, when GitHub Actions refused to start its jobs over billing: the
+ * annotation text. Undefined for every other failure and on any API error, so this lookup can only
+ * ever turn a red verdict into `no-fuel`, never into green.
+ */
+async function billingBlocked(ctx: Ctx, root: string, url: string): Promise<string | undefined> {
+  const runId = /\/actions\/runs\/(\d+)/.exec(url)?.[1];
+  if (runId === undefined) return undefined;
+  try {
+    const jobs = await runJson<{ jobs?: JobRow[] }>(
+      ctx,
+      "gh",
+      ["api", `repos/{owner}/{repo}/actions/runs/${runId}/jobs`],
+      { cwd: root },
+    );
+    for (const job of unstartedJobs(jobs.jobs ?? []).slice(0, 3)) {
+      const annotations = await runJson<Array<{ message?: unknown }>>(
+        ctx,
+        "gh",
+        ["api", `repos/{owner}/{repo}/check-runs/${job.id}/annotations`],
+        { cwd: root },
+      );
+      const message = billingAnnotation(Array.isArray(annotations) ? annotations : []);
+      if (message !== undefined) return message;
+    }
+  } catch {
+    // A failed lookup is not evidence of anything; the run stays red.
+  }
+  return undefined;
+}
+
 /** Save each failing run's log and return one `ERROR check … log=…` line per failing check. */
 async function failedCheckLogs(ctx: Ctx, root: string, pr: string, failed: CheckRow[]): Promise<string[]> {
   const safePr = pr.replace(/[^A-Za-z0-9_.-]+/g, "-");
@@ -360,7 +416,10 @@ async function watchMain(
     if (watch.waiting.length === 0) {
       const red = watch.decisive.filter(isRedRun);
       if (red.length === 0) return { main: "green", errors: [] };
-      return { main: "red", errors: red.map((run) => `ERROR main ${run.workflowName} ${run.url}`) };
+      const errors = red.map((run) => `ERROR main ${run.workflowName} ${run.url}`);
+      const billing = red[0] === undefined ? undefined : await billingBlocked(ctx, root, red[0].url);
+      if (billing !== undefined) return { main: "no-fuel", errors: [...errors, `ERROR actions-billing ${billing}`] };
+      return { main: "red", errors };
     }
     if (ctx.now() + MAIN_PENDING_INTERVAL_MS > deadline) return { main: "pending", errors: [] };
     ctx.progress(`pr-land: waiting for ${base} runs of ${watch.waiting.join(", ")}`);
@@ -391,7 +450,7 @@ function notMerged(
 
 /** `main=none` also covers `--no-main-watch`, where the default branch was not watched at all. */
 function mergedOutcome(pr: string, url: string, mergeSha: string, main: MainVerdict, errors: string[] = []): Outcome {
-  const code = main === "red" ? 13 : main === "pending" ? 15 : 0;
+  const code = main === "red" ? 13 : main === "pending" ? 15 : main === "no-fuel" ? 16 : 0;
   return {
     code,
     lines: [...errors, `LAND: merged ${url} ${mergeSha} main=${main}`],
@@ -452,6 +511,9 @@ async function land(ctx: Ctx, repo: GhRepo, pr: string, flags: LandFlags): Promi
     }
     const failed = checks.filter((check) => check.bucket === "fail" || check.bucket === "cancel");
     if (failed.length > 0) {
+      const first = failed.find((check) => /\/actions\/runs\/\d+/.test(check.link));
+      const billing = first === undefined ? undefined : await billingBlocked(ctx, repo.root, first.link);
+      if (billing !== undefined) return notMerged(pr, 16, "no-fuel", view.url, [`ERROR actions-billing ${billing}`]);
       return notMerged(pr, 10, "checks-failed", view.url, await failedCheckLogs(ctx, repo.root, pr, failed));
     }
 
@@ -514,7 +576,7 @@ export const prLandCommand: Command = async (args, ctx) => {
 
 function mainHealthOutcome(repo: GhRepo, health: MainHealth): Outcome {
   return {
-    code: health.verdict === "red" ? 13 : 0,
+    code: health.verdict === "red" ? 13 : health.verdict === "no-fuel" ? 16 : 0,
     lines: [health.line],
     json: { base: repo.base, verdict: health.verdict, url: health.url, line: health.line },
   };
