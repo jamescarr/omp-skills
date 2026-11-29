@@ -305,7 +305,9 @@ async function checkMainHealth(ctx: Ctx, roots: string[]): Promise<Row[]> {
     try {
       const repo = await ghRepo(ctx, dir);
       const health = await mainHealth(ctx, repo);
-      if (health.verdict === "red") {
+      if (health.verdict === "no-fuel") {
+        rows.push(fail(`${repo.nameWithOwner}: ${health.line}`, "GitHub Actions is not starting jobs: pay or raise the spending limit at https://github.com/settings/billing"));
+      } else if (health.verdict === "red") {
         const fix = health.url === undefined ? `gh run list --branch ${repo.base} --limit 5` : `open ${health.url}`;
         rows.push(fail(`${repo.nameWithOwner}: ${health.line}`, fix));
       } else {

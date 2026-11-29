@@ -55,15 +55,17 @@ Commit your work with a message naming the bullet (`<BULLET_TEXT>` trimmed to 72
    - 13: merged, BASE is red. Go to 6.4.
    - 15: merged, BASE runs still pending. Go to 6.5 and report `main-pending`.
    - 20 or 21: stop with `blocked: <the LAND line>`.
+   - 16: GitHub Actions is not starting jobs (billing); no code change fixes this. If the LAND line says `merged`, go to 6.5 and report `no-fuel`. Otherwise stop with `RESULT: paused <the ERROR actions-billing line>; PR <url>` (leave the PR open; the loop resumes it once the account is paid).
 4. BASE red after your merge; one repair attempt:
-   a. For each `ERROR main <workflow> <run url>` line run `gh run rerun <run id> --failed` (ignore "already running"), then `factory main-health --repo REPO_ROOT --wait` with bash `timeout: 0`. Exit 0 → go to 6.5.
+   a. For each `ERROR main <workflow> <run url>` line run `gh run rerun <run id> --failed` (ignore "already running"), then `factory main-health --repo REPO_ROOT --wait` with bash `timeout: 0`. Exit 0 → go to 6.5. Exit 16 → go to 6.5 and report `no-fuel`.
    b. Still red: `gh run view <run id> --log-failed | tail -n 150`. If the failure is in code or tests this bullet changed, `git switch -c BRANCH-fix origin/BASE` in WORKTREE, fix it, run the step-4 checks, push, open a PR titled `Fix BASE after <PR>: <one line>` and land it with 6.3 once, with no further repair. Exit 0 → go to 6.5.
    c. Otherwise go to 6.5 and report `main-red <run url>`.
 5. Cleanup: if WORKTREE/AGENTS.md's `## Worktrees` section lists a teardown command, run it in WORKTREE. Then `git -C REPO_ROOT push origin --delete BRANCH` (ignore failure), `git -C REPO_ROOT worktree remove WORKTREE`, `git -C REPO_ROOT branch -D BRANCH`; the same for `BRANCH-fix` if it exists.
 
 ## 7. Report
 End your final answer with exactly one line:
-- `RESULT: merged <PR url> <merge commit sha from gh pr view <PR> --json mergeCommit -q .mergeCommit.oid>`, followed by ` main-red <run url>` or ` main-pending` when step 6 says so.
+- `RESULT: merged <PR url> <merge commit sha from gh pr view <PR> --json mergeCommit -q .mergeCommit.oid>`, followed by ` main-red <run url>`, ` main-pending` or ` no-fuel` when step 6 says so.
+- `RESULT: paused <one-sentence reason>; PR <url>` — GitHub Actions billing (exit 16 before the merge); leave WORKTREE and the PR in place, the loop resumes this bullet.
 - `RESULT: blocked <one-sentence reason>; PR <url or none>` — on blocked, leave WORKTREE and the PR in place for inspection.
 
-A `blocked` stop is final. If you stop before step 2's handoff edit, omp's prewalk answers your first tool-free reply with a hidden "Continue task now; do not end turn here." message. That message is automatic, not from the user, and does not lift the stop: reply once more with only the same `RESULT: blocked …` line and no tool calls. That second reply ends the session. Never resume work after a `blocked` result.
+A `blocked` or `paused` stop is final. If you stop before step 2's handoff edit, omp's prewalk answers your first tool-free reply with a hidden "Continue task now; do not end turn here." message. That message is automatic, not from the user, and does not lift the stop: reply once more with only the same `RESULT:` line and no tool calls. That second reply ends the session. Never resume work after a `blocked` or `paused` result.
