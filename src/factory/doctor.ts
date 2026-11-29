@@ -663,13 +663,19 @@ async function checkFences(ctx: Ctx): Promise<Row[]> {
 /**
  * Delivery is the factory's only channel to the owner: a brief, alert or plan-loop table that
  * is logged but not delivered looks exactly like one nobody acted on. The newest `notify.log`
- * row decides; without a webhook, notifications go to the `Factory inbox` GitHub issue.
+ * row decides. Without a webhook, notifications go to the `Factory inbox` GitHub issue, which
+ * GitHub never pushes to its own author: that is a place to look, so it stays a warning.
  */
 export function notifyVerdict(hasWebhook: boolean, lastRow: string | undefined): Row {
-  const channel = hasWebhook ? "Slack webhook" : "GitHub inbox issue (no Slack webhook)";
-  if (lastRow === undefined) return ok(`${channel}; nothing sent yet`);
+  const webhookFix = "write a webhook URL to ~/.config/factory/slack-webhook-url (or set FACTORY_SLACK_WEBHOOK_URL)";
+  if (lastRow === undefined) {
+    return hasWebhook ? ok("Slack webhook; nothing sent yet") : warn("no Slack webhook: notifications go to the GitHub inbox issue only", webhookFix);
+  }
   const row = parseJson<{ ts?: string; title?: string; delivered?: boolean; via?: string }>(lastRow);
   if (row === undefined) return warn("notify.log: newest row is not JSON", "inspect ~/.local/state/factory/notify.log");
+  if (row.delivered === true && row.via === "github") {
+    return warn(`last notification reached the GitHub inbox issue only, no push to the owner (${row.title ?? "untitled"})`, webhookFix);
+  }
   if (row.delivered === true) return ok(`last notification delivered via ${row.via ?? "slack"} (${row.title ?? "untitled"})`);
   return fail(
     `last notification not delivered: ${row.title ?? "untitled"} at ${row.ts ?? "?"}`,
