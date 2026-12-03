@@ -172,7 +172,8 @@ export function worktreePath(root: string, n: number): string {
   return resolve(root, "..", `${basename(root)}.plan-loop`, `b${n}`);
 }
 
-function repoRelative(root: string, plan: string, ctx: Ctx): string {
+/** Repo-relative plan path; markers and messages use it, so two spellings of one file stay one plan. */
+export function repoRelative(root: string, plan: string, ctx: Ctx): string {
   const expanded = expandHome(plan, ctx.paths.home);
   return isAbsolute(expanded) ? relative(root, expanded) : expanded.replace(/^\.\//, "");
 }
@@ -181,7 +182,7 @@ function firstLine(text: string): string {
   return text.trim().split("\n")[0] ?? "";
 }
 
-function formatProblem(problem: PlanProblem): string {
+export function formatProblem(problem: PlanProblem): string {
   const where = problem.bullet === 0 ? "" : ` bullet ${problem.bullet}`;
   return `LINT: error ${problem.code}${where}: ${problem.message}`;
 }

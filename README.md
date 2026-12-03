@@ -52,12 +52,16 @@ bun run sync       # check, rulesync generate, install WATCHDOG.yml entry, Herme
 
 ## Factory
 
-`/plan-loop <plan.md>` walks a committed checklist plan with `plan-worker` subagents; the deterministic steps are `factory` subcommands (`~/.local/bin/factory`, installed by `bun run sync`). Why it is built this way: [docs/factory/DOCTRINE.md](docs/factory/DOCTRINE.md).
+`/plan-loop <plan.md | #epic>` walks a committed checklist plan, or the sub-issues of a `factory` epic, with `plan-worker` subagents; the deterministic steps are `factory` subcommands (`~/.local/bin/factory`, installed by `bun run sync`). Why it is built this way: [docs/factory/DOCTRINE.md](docs/factory/DOCTRINE.md); where it is going: [docs/factory/V2.md](docs/factory/V2.md).
+
+The work queue is GitHub issues labelled `factory` (labels created by `factory adopt --apply`). An item is ready when it is open, not an epic, not `factory:claimed`/`factory:blocked`/`factory:needs-owner`, and has no open blocked-by issue.
 
 | Subcommand | Does |
 | --- | --- |
 | `plan-lint <plan> [--committed]` | Checks bullet grammar, `(after: …)` tags, *Done when* lines (exit 4 on errors) |
 | `plan-state <plan>` | Bullet states, branches, worktrees and PRs from `origin/<default>` |
+| `plan-import <plan> [--committed]` | Plan → epic issue + one sub-issue per unchecked bullet + blocked-by per `(after: …)`; idempotent, paced one write a second, resumes after GitHub's rate limits (exit 51) |
+| `item add\|list\|claim\|release\|block\|ask` | The queue: add an item (labels go on last, after its links), list items and their state across registered repos, claim atomically (exit 50 when not ready), and move an item to blocked, needs-owner or back to the queue |
 | `pr-land <pr>` | The only merge path for agents: waits for checks, squash-merges with `--match-head-commit`, watches the default branch. Exit 0 landed, 10 checks failed, 11 behind base or head moved, 12 expected checks never appeared, 13 merged and default branch red, 14 checks timeout, 15 merged and default branch pending, 20 closed, 21 draft, 2 fork or usage |
 | `main-health [--wait]` | Default-branch verdict from push runs (exit 13 on red) |
 | `fuel` | Claude usage; exit 30 at 98% (`FACTORY_FUEL_STOP_PCT`) |
@@ -66,7 +70,7 @@ bun run sync       # check, rulesync generate, install WATCHDOG.yml entry, Herme
 | `status` | Plan-loop worktrees, heartbeats and STALLED flags across registered repos |
 | `doctor`, `gc [--apply]` | Read-only health checks; garbage collection (dry run by default) |
 | `scorecard`, `brief` | Weekly numbers; the daily brief the chief of staff sends |
-| `adopt <dir> [--apply]` | Register a repository in `~/.config/factory/repos.yml` and report what it lacks |
+| `adopt <dir> [--apply]` | Register a repository in `~/.config/factory/repos.yml`, create the queue labels, and report what it lacks |
 
 Every subcommand takes `--json`. Tests: `bun test`.
 

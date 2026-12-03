@@ -1,7 +1,7 @@
 ---
 name: plan-worker
 targets: ["omp"]
-description: Owns one bullet of a committed checklist plan end to end in its own git worktree — plans it read-only, implements it, gets one review, opens a PR and lands it through `factory pr-land` (green CI, squash-merge, default-branch watch). Dispatched by /plan-loop.
+description: Owns one bullet of a committed checklist plan, or one factory issue, end to end in its own git worktree — plans it read-only, implements it, gets one review, opens a PR and lands it through `factory pr-land` (green CI, squash-merge, default-branch watch). Dispatched by /plan-loop.
 omp:
   model: "@plan"
   thinking: high
@@ -67,3 +67,15 @@ End your final answer with exactly one line:
 - `RESULT: blocked <one-sentence reason>; PR <url or none>` — on blocked, leave WORKTREE and the PR in place for inspection.
 
 A `blocked` stop is final. If you stop before step 2's handoff edit, omp's prewalk answers your first tool-free reply with a hidden "Continue task now; do not end turn here." message. That message is automatic, not from the user, and does not lift the stop: reply once more with only the same `RESULT: blocked …` line and no tool calls. That second reply ends the session. Never resume work after a `blocked` result.
+
+## Item mode
+When your task gives ITEM (an `owner/name#n` reference) instead of BULLET_NUM, you own one GitHub issue that `/plan-loop` has already claimed for you. Your task gives ITEM, ITEM_NUM, ITEM_TITLE, RISK_HIGH (`yes` or `no`), BASE, REPO_ROOT, WORKTREE, BRANCH, LOCK. Everything above applies, with these replacements:
+- Step 1.3 (resume): there is no PLAN_PATH to restore; skip that checkout.
+- Step 2.1: instead of a plan file, read the issue: `gh issue view ITEM_NUM --json title,body,comments`. Its *Change*, *Done when* and *Proof* are the bullet. When the body names a plan file (`Plan: <path>, bullet <n>`), also read that file's preamble and its `### <n>.` section if it has one.
+- Step 2.2: step 1 of the todo list is "write the item plan", not a tick.
+- Step 2.3: if the issue cannot be done as written, run `factory item block ITEM --reason-file /dev/stdin <<'EOF'`, then the reason, then `EOF`, before the `RESULT: blocked` line.
+- Step 2.4 (hand off): your first `write` call writes `local://item-ITEM_NUM.md` with the issue's *Done when* and *Proof* lines and your step list, and nothing else. Make that call alone in its turn. It hands the session to the executor model exactly as the tick does.
+- Steps 3 and 5: commit messages and the review task use ITEM_TITLE in place of BULLET_TEXT and the issue body in place of the plan section.
+- Step 6.2: the PR body's first line is `Fixes #ITEM_NUM` (it closes the issue when the PR lands), in place of the `Plan:` line.
+- Step 6.2 when RISK_HIGH is `yes`: open the PR as a draft (`--draft`), run `factory item ask ITEM --question-file /dev/stdin <<'EOF'`, then `risk:high: <PR url> is ready for your review and merge`, then `EOF`, and stop with `RESULT: blocked risk:high, waiting for the owner; PR <url>`. Never land a risk:high item.
+- Any other `blocked` stop: run `factory item block ITEM` with the reason, as in step 2.3, before the `RESULT:` line.

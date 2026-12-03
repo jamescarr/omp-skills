@@ -13,6 +13,7 @@ import {
   runJson,
 } from "./ctx.ts";
 import { runDoctor } from "./doctor.ts";
+import { listItems } from "./items.ts";
 import { mainHealth } from "./land.ts";
 
 const DAY_MS = 86_400_000;
@@ -26,7 +27,7 @@ const MERGED_RESULT = /RESULT: merged https?:\/\/\S+/g;
 const BLOCKED_RESULT = /RESULT: blocked ([^\n]+?); PR \S+/g;
 const RED_CONCLUSIONS: Record<string, true> = { failure: true, timed_out: true, startup_failure: true };
 
-const PR_FIELDS = "number,createdAt,mergedAt,headRefName";
+const PR_FIELDS = "number,createdAt,mergedAt,headRefName,closingIssuesReferences";
 const RUN_FIELDS = "workflowName,status,conclusion,createdAt,updatedAt,url";
 const USAGE = "usage: factory scorecard [--days <n>]";
 
@@ -58,6 +59,10 @@ export interface RepoScore {
   repo: string;
   worktrees: number;
   merged: number;
+  /** Merged PRs in the window that close a `factory` issue. */
+  items: number;
+  /** Share of merged PRs that close a `factory` issue; null when nothing merged. */
+  itemShare: number | null;
   /** Median `createdAt` → `mergedAt` in minutes; null when nothing merged. */
   medianMinutes: number | null;
   /** Share of merged PRs whose head branch starts with `plan/`; null when nothing merged. */
@@ -75,6 +80,8 @@ export interface GlobalScore {
   nudges: number;
   resultsMerged: number;
   resultsBlocked: number;
+  /** Merged PRs in the window that close a `factory` issue, across registered repositories. */
+  itemsMerged: number;
   blockedReasons: Array<{ reason: string; count: number }>;
   fuelStops: number;
   alerts: number;
@@ -93,11 +100,28 @@ export interface Scorecard {
   global: GlobalScore;
 }
 
+/** The issues a PR's body or commits close, as `gh pr list --json closingIssuesReferences` reports them. */
+export interface ClosingIssue {
+  number: number;
+}
+
 interface PrRow {
   number: number;
   createdAt: string;
   mergedAt: string | null;
   headRefName: string;
+  closingIssuesReferences?: ClosingIssue[] | null;
+}
+
+/**
+ * The PRs that close at least one factory item. `factoryNumbers` holds the item numbers of the same
+ * repository (from `listItems`), so a PR closing a non-factory issue, or nothing at all, does not count.
+ */
+export function itemLinked<T extends { closingIssuesReferences?: ClosingIssue[] | null }>(
+  prs: readonly T[],
+  factoryNumbers: ReadonlySet<number>,
+): T[] {
+  return prs.filter((pr) => (pr.closingIssuesReferences ?? []).some((ref) => factoryNumbers.has(ref.number)));
 }
 
 interface DraftRow {
@@ -286,6 +310,8 @@ async function scoreRepo(
   const merged = prs.filter(
     (pr): pr is PrRow & { mergedAt: string } => pr.mergedAt !== null && Date.parse(pr.mergedAt) >= window.cutoff,
   );
+  const factoryNumbers = new Set((await listItems(ctx, repo, { state: "all" })).map((item) => item.number));
+  const items = itemLinked(merged, factoryNumbers).length;
   const minutes = merged.map((pr) => (Date.parse(pr.mergedAt) - Date.parse(pr.createdAt)) / 60_000);
   const pushRuns = (
     await runJson<RunRow[]>(
@@ -309,6 +335,8 @@ async function scoreRepo(
     repo: repo.nameWithOwner,
     worktrees,
     merged: merged.length,
+    items,
+    itemShare: merged.length === 0 ? null : items / merged.length,
     medianMinutes: merged.length === 0 ? null : median(minutes),
     planShare: merged.length === 0 ? null : planBranches / merged.length,
     pushRuns: pushRuns.length,
@@ -328,6 +356,8 @@ function emptyRepo(dir: string, error: string): RepoScore {
     repo: basename(dir),
     worktrees: 0,
     merged: 0,
+    items: 0,
+    itemShare: null,
     medianMinutes: null,
     planShare: null,
     pushRuns: 0,
@@ -395,6 +425,7 @@ export const scorecardCommand: Command = async (args, ctx) => {
     nudges: sessions.reduce((sum, session) => sum + Math.max(0, session.userMessages - 1), 0),
     resultsMerged: sessions.reduce((sum, session) => sum + session.merged, 0),
     resultsBlocked: sessions.reduce((sum, session) => sum + session.blocked, 0),
+    itemsMerged: repos.reduce((sum, repo) => sum + repo.items, 0),
     blockedReasons: topReasons(sessions.flatMap((session) => session.blockedReasons)),
     fuelStops: notify.fuelStops,
     alerts: notify.alerts,
@@ -406,10 +437,11 @@ export const scorecardCommand: Command = async (args, ctx) => {
   };
 
   const lines = [
-    "| repo | merged | median min | plan/* share | push runs | failed | red h | scheduled pass |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| repo | merged | item share | median min | plan/* share | push runs | failed | red h | scheduled pass |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...repos.map((repo) => {
       const name = repo.error === undefined ? repo.repo : `${repo.repo} (unreadable)`;
+      const items = repo.itemShare === null ? "–" : `${Math.round(repo.itemShare * 100)}%`;
       const minutes = repo.medianMinutes === null ? "–" : `${Math.round(repo.medianMinutes)}`;
       const plan = repo.planShare === null ? "–" : `${Math.round(repo.planShare * 100)}%`;
       const scheduled =
@@ -418,7 +450,7 @@ export const scorecardCommand: Command = async (args, ctx) => {
           : `${Math.round((repo.scheduled.passed / repo.scheduled.total) * 100)}% ` +
             `(${repo.scheduled.passed}/${repo.scheduled.total})`;
       return (
-        `| ${cell(name)} | ${repo.merged} | ${minutes} | ${plan} | ${repo.pushRuns} | ${repo.failed} | ` +
+        `| ${cell(name)} | ${repo.merged} | ${items} | ${minutes} | ${plan} | ${repo.pushRuns} | ${repo.failed} | ` +
         `${repo.redHours.toFixed(1)} | ${scheduled} |`
       );
     }),
@@ -429,6 +461,7 @@ export const scorecardCommand: Command = async (args, ctx) => {
     `| human nudges | ${global.nudges} |`,
     `| RESULT: merged | ${global.resultsMerged} |`,
     `| RESULT: blocked | ${global.resultsBlocked} |`,
+    `| merged PRs closing an item | ${global.itemsMerged} |`,
     `| blocked reasons | ${
       global.blockedReasons.length === 0
         ? "–"

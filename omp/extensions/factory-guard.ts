@@ -8,7 +8,7 @@ import { join } from "node:path";
 const AT_COMMAND = String.raw`(?:^|[;&|(\n]\s*|\$\(\s*)`;
 const MERGE = new RegExp(`${AT_COMMAND}gh\\s+pr\\s+merge\\b|${AT_COMMAND}gh\\s+api\\b[^\\n]*\\/pulls\\/\\d+\\/merge\\b`);
 const FORCE_PUSH = /\bgit\b[^\n;|&]*\bpush\b[^\n;|&]*\s(--force(-with-lease)?|-f)\b/;
-const BULLET = /([^\/\s"']+)\.plan-loop\/b(\d+)/;
+const BULLET = /([^/\s"']+)\.plan-loop\/([bi]\d+)/;
 const DIR = join(homedir(), ".local", "state", "factory", "heartbeat");
 const keys = new Map<string, string>();
 
@@ -28,9 +28,18 @@ export function blockReason(command: string): string | undefined {
   return undefined;
 }
 
-function beat(agentId: string, state: string, command = "", error = ""): void {
+/**
+ * Heartbeat key for the worktree a command names: `app.plan-loop/b3` → `app-b3` for a plan bullet,
+ * `app.plan-loop/i12` → `app-i12` for a queue item. Undefined when the command names no worktree.
+ */
+export function heartbeatKey(command: string): string | undefined {
   const m = BULLET.exec(command);
-  if (m) keys.set(agentId, `${m[1]}-b${m[2]}`);
+  return m === null || m[1] === undefined || m[2] === undefined ? undefined : `${m[1]}-${m[2]}`;
+}
+
+function beat(agentId: string, state: string, command = "", error = ""): void {
+  const found = heartbeatKey(command);
+  if (found !== undefined) keys.set(agentId, found);
   const key = keys.get(agentId) ?? agentId;
   mkdirSync(DIR, { recursive: true });
   writeFileSync(join(DIR, `${key}.json`), JSON.stringify({ key, agentId, state, since: new Date().toISOString(), command: command.slice(0, 200), error: error.slice(0, 200) }));

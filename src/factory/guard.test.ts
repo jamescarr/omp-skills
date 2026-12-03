@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blockReason, commandOf } from "../../omp/extensions/factory-guard.ts";
+import { blockReason, commandOf, heartbeatKey } from "../../omp/extensions/factory-guard.ts";
 
 describe("blockReason", () => {
   test.each([
@@ -28,6 +28,22 @@ describe("blockReason", () => {
 
   test.each(["git push -u origin HEAD", "git push origin --delete plan/x-b1"])("allows push: %s", (command) => {
     expect(blockReason(command)).toBeUndefined();
+  });
+});
+
+describe("heartbeatKey", () => {
+  test("a plan bullet keys by repository and bullet number", () => {
+    expect(heartbeatKey("git status # cwd=/r/app.plan-loop/b3")).toBe("app-b3");
+  });
+
+  test("a queue item worktree keys by repository and issue number, not by agent id", () => {
+    expect(heartbeatKey("git status # cwd=/x/app.plan-loop/i12")).toBe("app-i12");
+    expect(heartbeatKey("factory pr-land 3 --repo /x/app.plan-loop/i12")).toBe("app-i12");
+  });
+
+  test("a command that names no worktree yields no key", () => {
+    expect(heartbeatKey("bun test")).toBeUndefined();
+    expect(heartbeatKey("")).toBeUndefined();
   });
 });
 
