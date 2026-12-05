@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blockReason, commandOf } from "../../omp/extensions/factory-guard.ts";
+import { blockReason, commandOf, isWorker } from "../../omp/extensions/factory-guard.ts";
 
 describe("blockReason", () => {
   test.each([
@@ -28,6 +28,20 @@ describe("blockReason", () => {
 
   test.each(["git push -u origin HEAD", "git push origin --delete plan/x-b1"])("allows push: %s", (command) => {
     expect(blockReason(command)).toBeUndefined();
+  });
+});
+
+describe("isWorker", () => {
+  test.each(["plan-worker", "plan-worker-lite"])("fences the %s subagent", (name) => {
+    expect(isWorker({ agent: { kind: "sub", name, id: "a1" } })).toBe(true);
+  });
+
+  test.each([
+    { agent: { kind: "sub", name: "reviewer", id: "a2" } },
+    { agent: { kind: "main", name: "plan-worker-lite", id: "a3" } },
+    {},
+  ])("leaves %j alone", (ctx) => {
+    expect(isWorker(ctx)).toBe(false);
   });
 });
 
