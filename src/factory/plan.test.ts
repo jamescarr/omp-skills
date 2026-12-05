@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Ctx, defaultCtx, pathsFor } from "./ctx.ts";
@@ -78,6 +78,26 @@ describe("parsePlan", () => {
 
   test("finds no bullets where none exist", () => {
     expect(parsePlan("# Plan\n\nprose\n- [ ]no space\n")).toEqual([]);
+  });
+
+  test("reads the lite tag next to an after tag and leaves the tag in the text", () => {
+    const [a, b] = parsePlan("- [ ] **a — x** [lite] (after: 1)\n- [ ] **b — y**\n");
+    expect([a?.lite, a?.after, a?.text]).toEqual([true, [1], "**a — x** [lite]"]);
+    expect([b?.lite, b?.after]).toEqual([false, []]);
+  });
+});
+
+describe("plan-worker-lite", () => {
+  const dir = join(import.meta.dir, "../../.rulesync/subagents");
+  const body = async (name: string): Promise<string> => {
+    const lines = (await readFile(join(dir, name), "utf8")).split("\n");
+    return lines.slice(lines.indexOf("---", 1) + 1).join("\n");
+  };
+
+  test("shares the plan-worker procedure byte for byte", async () => {
+    const worker = await body("plan-worker.md");
+    expect(worker.length).toBeGreaterThan(0);
+    expect(await body("plan-worker-lite.md")).toBe(worker);
   });
 });
 
