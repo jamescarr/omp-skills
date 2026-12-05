@@ -12,8 +12,8 @@ Every rule that constrains agents, where it lives, and the incident that justifi
 | 6 | Outside the lane, never ready or merge until asked; merge with `factory pr-land` | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): taste decisions stay with the owner. |
 | 7 | One PR per branch | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): duplicate PRs split review and CI. |
 | 9 | On a failing step, report the exact error and stop | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): the owner fixes auth and hook failures, not the agent. |
-| 10 | plan-worker cannot run `gh pr merge` (or the REST merge endpoint) | `omp/extensions/factory-guard.ts` | 2026-11-19 | ankusa PR #150 merged in 3m49s without checks. |
-| 11 | plan-worker cannot force-push | `omp/extensions/factory-guard.ts` | 2026-11-19 | ankusa PR #150 merged in 3m49s without checks: merge and history rules in prose did not hold, so they became mechanical. |
+| 10 | plan-worker and plan-worker-lite cannot run `gh pr merge` (or the REST merge endpoint) | `omp/extensions/factory-guard.ts` | 2026-11-19 | ankusa PR #150 merged in 3m49s without checks. |
+| 11 | plan-worker and plan-worker-lite cannot force-push | `omp/extensions/factory-guard.ts` | 2026-11-19 | ankusa PR #150 merged in 3m49s without checks: merge and history rules in prose did not hold, so they became mechanical. |
 | 12 | Fuel stop at 98% of any Claude window | `factory fuel`, `/plan-loop` | 2026-11-19 | 2026-11-07 429 stall: `retry-after` 11.4 h killed workers and orchestrator; work sat uncommitted for 12 days. 2026-11-28: the owner raised the stop from 90% to 98% so the loop keeps running to the end of the window. |
 | 13 | Stop the line when the default branch is red | `factory pr-land`, `factory main-health`, `/plan-loop` | 2026-11-19 | ankusa default branch red after 16 of 46 merges. |
 | 14 | Plan bullets need *Done when* (`plan-lint` E3) | `factory plan-lint`, `/plan-loop` preflight | 2026-11-19 | Outcomes tracked the *Done when* lines (Santati plan 64 merged 37/37 and still failed a smoke test). |

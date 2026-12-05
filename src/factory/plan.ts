@@ -16,6 +16,8 @@ const BULLET_LINE = /^\s*[-*] \[([ xX])\] (.*)$/;
 const HEADING_LINE = /^#{1,6}\s/;
 /** `(after: 2, 5)` — the only ordering `/plan-loop` reads. */
 const AFTER_TAG = /\(\s*after:\s*([\d,\s]*)\)/i;
+/** `[lite]` in the bullet line: `/plan-loop` hands the bullet to `plan-worker-lite`. */
+const LITE_TAG = /\[lite\]/i;
 const DONE_WHEN = /done when/i;
 const ACCEPT_HEADING = /^#{2,4}\s+(\d+)\.\s/;
 
@@ -27,6 +29,8 @@ export interface Bullet {
   checked: boolean;
   /** Bullet ordinals this bullet waits for. */
   after: number[];
+  /** `[lite]` in the bullet line: applied by `plan-worker-lite`. */
+  lite: boolean;
   /** Bullet line plus the following lines, up to the next bullet, heading or EOF. */
   block: string;
 }
@@ -68,6 +72,7 @@ export function parsePlan(content: string): Bullet[] {
         text: (tag ? raw.replace(AFTER_TAG, "") : raw).replace(/\s+/g, " ").trim(),
         checked: (match[1] ?? "").toLowerCase() === "x",
         after: tag ? (tag[1] ?? "").split(/[,\s]+/).filter((part) => /^\d+$/.test(part)).map(Number) : [],
+        lite: LITE_TAG.test(raw),
         block: "",
       };
       bullets.push(bullet);
@@ -230,6 +235,7 @@ export interface PlanBulletReport {
   text: string;
   checked: boolean;
   after: number[];
+  lite: boolean;
   state: BulletState;
   branch: string;
   worktree: { path: string; exists: boolean; dirty: boolean };
@@ -289,6 +295,7 @@ export const planStateCommand: Command = async (args, ctx) => {
       text: bullet.text,
       checked: bullet.checked,
       after: bullet.after,
+      lite: bullet.lite,
       state: bullet.state,
       branch,
       worktree: { path, exists, dirty },

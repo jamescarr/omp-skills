@@ -1,4 +1,4 @@
-// factory-guard: mechanical fences and heartbeat for plan-worker subagents.
+// factory-guard: mechanical fences and heartbeat for plan-worker and plan-worker-lite subagents.
 // Source of truth: omp-skills/omp/extensions/factory-guard.ts (installed by `bun run sync`).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -36,7 +36,8 @@ function beat(agentId: string, state: string, command = "", error = ""): void {
   writeFileSync(join(DIR, `${key}.json`), JSON.stringify({ key, agentId, state, since: new Date().toISOString(), command: command.slice(0, 200), error: error.slice(0, 200) }));
 }
 
-const isWorker = (ctx: any) => ctx?.agent?.kind === "sub" && ctx?.agent?.name === "plan-worker";
+export const isWorker = (ctx: any) =>
+  ctx?.agent?.kind === "sub" && (ctx?.agent?.name === "plan-worker" || ctx?.agent?.name === "plan-worker-lite");
 
 export default function (pi: any) {
   pi.on("tool_call", async (event: any, ctx: any) => {

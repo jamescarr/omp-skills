@@ -1,10 +1,10 @@
 ---
-description: Walk a committed checklist plan with up to 3 plan-worker agents; each bullet is planned, implemented, reviewed once, and landed through `factory pr-land` before its slot takes the next bullet; stops cleanly on a fuel limit or a red default branch
+description: Walk a committed checklist plan with up to 5 plan-worker agents; each bullet is planned, implemented, reviewed once, and landed through `factory pr-land` before its slot takes the next bullet; stops cleanly on a fuel limit or a red default branch
 targets: ["omp"]
 omp:
   argument-hint: "<plan.md> [--allow-red-main]"
 ---
-Run the plan loop for the committed plan `$1`. You are the orchestrator: you never edit files, run builds, or touch git beyond `fetch`/`show`/`rev-parse`. Your only other shell commands are `gh auth status`, `gh repo view` and `factory` subcommands. All work happens in `plan-worker` subagents.
+Run the plan loop for the committed plan `$1`. You are the orchestrator: you never edit files, run builds, or touch git beyond `fetch`/`show`/`rev-parse`. Your only other shell commands are `gh auth status`, `gh repo view` and `factory` subcommands. All work happens in `plan-worker` and `plan-worker-lite` subagents.
 
 Every `factory notify … with body X` below means: `factory notify <level> "<title>" --body-file /dev/stdin <<'EOF'`, then the lines of X, then `EOF`. Never put X in `--body "…"`: bullet text and worker reasons can contain backticks or `$`, which bash runs inside double quotes; the quoted `'EOF'` keeps them literal.
 
@@ -24,7 +24,7 @@ Every `factory notify … with body X` below means: `factory notify <level> "<ti
 - Mirror the states in `todo`, one item per unchecked bullet.
 
 ## Dispatch
-Keep at most 3 bullets in flight. Before each dispatch round run `factory fuel`; exit 30 means go to "Fuel stop". Whenever fewer than 3 are in flight and some bullet is `ready`, dispatch the lowest-numbered ready bullets with the task tool, one item each, `agent: "plan-worker"`:
+Keep at most 5 bullets in flight. Before each dispatch round run `factory fuel`; exit 30 means go to "Fuel stop". Whenever fewer than 5 are in flight and some bullet is `ready`, dispatch the lowest-numbered ready bullets with the task tool, one item each, `agent: "plan-worker-lite"` when the bullet's `lite` is true in the plan-state JSON, else `agent: "plan-worker"`:
 - context: "Repository REPO_ROOT, default branch BASE, plan PLAN_PATH=$1, LOCK=${TMPDIR:-/tmp}/plan-loop-REPO.lock (substitute the real values). The user authorizes each worker to open its bullet's PR as ready (not draft) and land it with `factory pr-land` after CI is green."
 - task: "BULLET_NUM=<n>; BULLET_TEXT=<text>; PLAN_PATH=$1; BASE=<BASE>; REPO_ROOT=<REPO_ROOT>; WORKTREE=<REPO_ROOT>/../<REPO>.plan-loop/b<n>; BRANCH=plan/<plan file stem>-b<n>; LOCK=<lock path>. Follow your plan-worker procedure for this one bullet."
 - solutionSpace: "one bullet; implementation design open within the plan's constraints".

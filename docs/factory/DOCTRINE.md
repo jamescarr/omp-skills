@@ -10,8 +10,9 @@ Mechanical here, all in this repository and installed by `bun run sync`:
 
 | Piece | Where | Job |
 | --- | --- | --- |
-| `/plan-loop` | `.rulesync/commands/plan-loop.md` | Walks a committed checklist plan, three bullets in flight |
+| `/plan-loop` | `.rulesync/commands/plan-loop.md` | Walks a committed checklist plan, five bullets in flight |
 | `plan-worker` | `.rulesync/subagents/plan-worker.md` | One bullet end to end: plan, build, one review, PR, land |
+| `plan-worker-lite` | `.rulesync/subagents/plan-worker-lite.md` | The same procedure for bullets tagged `[lite]`, applied by the Haiku-tier role |
 | `factory` CLI | `src/factory/` | Deterministic nodes: `plan-lint`, `plan-state`, `pr-land`, `main-health`, `fuel`, `notify`, `risk`, `status`, `doctor`, `gc`, `scorecard`, `brief`, `adopt` |
 | `factory-guard` | `omp/extensions/factory-guard.ts` | Blocks `gh pr merge` and force-push in plan-workers; writes heartbeats |
 | `RULES.md` | `omp/RULES.md` | Git workflow and the low-risk lane for every session |
