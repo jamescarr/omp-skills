@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import {
   type Command,
@@ -52,17 +52,28 @@ async function register(ctx: Ctx, path: string): Promise<void> {
   await writeFile(file, stringifyYaml({ ...doc, repos: [...repos, { path }] }));
 }
 
+/**
+ * The checkout every worktree hangs off. Loops run in worktrees (`~/orca/workspaces/<repo>/<name>`
+ * is one of `~/orca/<repo>`), and repos.yml lists checkouts, not worktrees: registering the worktree
+ * would add a second row for the same repository and leave a dead entry when Orca removes it.
+ */
+async function mainCheckout(ctx: Ctx, root: string): Promise<string> {
+  const common = (await run(ctx, "git", ["-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"])).trim();
+  return basename(common) === ".git" ? dirname(common) : root;
+}
+
 const USAGE = "usage: factory adopt <dir> [--apply]";
 
 export const adoptCommand: Command = async (args, ctx): Promise<Outcome> => {
   const { positionals, values } = parseCommandArgs(args, USAGE, { apply: { type: "boolean" } }, { min: 1, max: 1 });
   const apply = values.apply === true;
   const repo = await ghRepo(ctx, resolveDir(ctx, positionals[0] ?? ""));
+  const root = await mainCheckout(ctx, repo.root);
   const home = ctx.paths.home;
-  const inside = repo.root.startsWith(`${home}/`) ? repo.root.slice(home.length) : undefined;
-  const path = repo.root === home ? "~" : inside === undefined ? repo.root : `~${inside}`;
+  const inside = root.startsWith(`${home}/`) ? root.slice(home.length) : undefined;
+  const path = root === home ? "~" : inside === undefined ? root : `~${inside}`;
 
-  const alreadyRegistered = (await registeredRepos(ctx)).includes(repo.root);
+  const alreadyRegistered = (await registeredRepos(ctx)).includes(root);
   if (!alreadyRegistered) await register(ctx, path);
 
   const apiArgs = ["api", `repos/${repo.nameWithOwner}`, "--jq", ".delete_branch_on_merge"];
@@ -73,9 +84,9 @@ export const adoptCommand: Command = async (args, ctx): Promise<Outcome> => {
     deleteBranchOnMerge = true;
   }
   const applied = apply && !current;
-  const prWorkflow = await hasPrWorkflow(repo.root);
-  const agentsWorktrees = await fileState(repo.root, "AGENTS.md", "Worktrees");
-  const miseCheck = await fileState(repo.root, ".mise.toml", "[tasks.check]");
+  const prWorkflow = await hasPrWorkflow(root);
+  const agentsWorktrees = await fileState(root, "AGENTS.md", "Worktrees");
+  const miseCheck = await fileState(root, ".mise.toml", "[tasks.check]");
 
   return {
     code: 0,
