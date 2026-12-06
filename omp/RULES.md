@@ -7,7 +7,7 @@ After every run that changes files in a git repository, finish by committing, pu
 - Push with `git push -u origin HEAD`. Never force-push. Never bypass hooks with `--no-verify`.
 - Open the PR as a draft (`gh pr create --draft`).
 - Land it: once CI on the draft is green (or the repo has none), dispatch one `reviewer` task on the PR diff. When it reports no priority 0 or 1 finding, run `gh pr ready <PR>` and then `factory pr-land <PR>` with no bash deadline (add `--allow-no-checks` only when `factory risk <PR>` prints classes exactly `docs`), and report the merge. Any other outcome leaves the PR a draft; say why. Merging is always `factory pr-land`, never `gh pr merge`.
-- Unattended runs (an Orca automation or a loop, not a session I started) land only PRs `factory risk <PR>` calls `RISK: low-risk`; every other PR they open stays a draft for me.
+- Orca automations (the brief, the retro, scheduled runs; not a session I started) land only PRs `factory risk <PR>` calls `RISK: low-risk`; every other PR they open stays a draft for me. Plan-loop workers land per their own procedure.
 - If a step fails (no remote, `gh` not authenticated, hook failure), report the exact error and stop.
 
 # Accounts and credentials
