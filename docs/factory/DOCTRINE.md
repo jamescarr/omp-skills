@@ -80,7 +80,7 @@ Tool roles:
 
 ## 6. Many projects
 
-New apps are born harnessed (Tinderbox): an agent map at the top of `AGENTS.md`, a `mise run check` gate that boots the app, per-worktree ports (`bin/worktree-env`), and `Checks are worktree-isolated: yes` so parallel workers do not share a lock. Existing repos join with `factory adopt <dir> --apply`, which registers them for status, doctor, brief and scorecard and reports what they lack.
+New apps are born harnessed (Tinderbox): an agent map at the top of `AGENTS.md`, a `mise run check` gate that boots the app, per-worktree ports (`bin/worktree-env`), and `Checks are worktree-isolated: yes` so parallel workers do not share a lock. Existing repos join with `factory adopt <dir> --apply`, which registers them for status, doctor, brief and scorecard and reports what they lack; `/plan-loop` runs `factory adopt` (without `--apply`) in preflight, so a repository is registered by its first loop at the latest (W49: dark-factory merged 115 PRs before anyone ran it by hand).
 
 ## 7. Sources
 
