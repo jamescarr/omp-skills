@@ -742,6 +742,26 @@ async function checkSync(ctx: Ctx): Promise<Row[]> {
   return [syncVerdict({ root, head: sha, synced, published, publishedContained })];
 }
 
+/**
+ * A plan-worker runs at task depth 1 and dispatches its reviewer as a task, so the recursion cap must allow
+ * depth 2. At 0 or 1 the worker has no `task` tool and every PR lands on self-review alone.
+ */
+export function reviewDepthVerdict(raw: string | undefined): Row {
+  const text = raw?.trim() ?? "";
+  if (!/^-?\d+$/.test(text)) return warn("cannot read task.maxRecursionDepth", "omp config get task.maxRecursionDepth");
+  const n = Number(text);
+  if (n < 0 || n >= 2) return ok(`task.maxRecursionDepth ${n}`);
+  return fail(
+    `task.maxRecursionDepth is ${n}: plan-workers cannot dispatch their reviewer`,
+    "omp config set task.maxRecursionDepth 2",
+  );
+}
+
+async function checkReviewDepth(ctx: Ctx): Promise<Row[]> {
+  const r = await ctx.exec("omp", ["config", "get", "task.maxRecursionDepth"], { timeoutMs: 15_000 });
+  return [reviewDepthVerdict(r.code === 0 ? r.stdout : undefined)];
+}
+
 const CHECKS: Array<{ id: string; run: (ctx: Ctx, roots: string[]) => Promise<Row[]> }> = [
   { id: "main-health", run: checkMainHealth },
   { id: "scheduled", run: checkScheduled },
@@ -755,6 +775,7 @@ const CHECKS: Array<{ id: string; run: (ctx: Ctx, roots: string[]) => Promise<Ro
   { id: "fences", run: (ctx) => checkFences(ctx) },
   { id: "notify", run: (ctx) => checkNotify(ctx) },
   { id: "sync", run: (ctx) => checkSync(ctx) },
+  { id: "review-depth", run: (ctx) => checkReviewDepth(ctx) },
 ];
 
 /** Every check id `--only` accepts, in report order. */
