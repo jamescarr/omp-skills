@@ -49,7 +49,7 @@ Commit your work with a message naming the bullet (`<BULLET_TEXT>` trimmed to 72
 3. Land: `factory pr-land <PR> --repo WORKTREE` with bash `timeout: 0`. Act on its exit status:
    - 0: landed, BASE green or without push workflows. Go to 6.5.
    - 10: checks failed. Read the `ERROR check … log=<path>` lines and those log files, fix in WORKTREE, rerun the step-4 checks for what you changed, commit, push, repeat 6.3. After 3 red rounds, stop with `blocked` (leave the PR open).
-   - 11: BASE moved or the head changed. `git fetch origin && git merge --no-edit origin/BASE`. Resolve conflicts: in PLAN_PATH keep every `[x]` from both sides; elsewhere keep both sides' intent. Rerun the step-4 checks, commit, push, repeat 6.3. After 3 such rounds, stop with `blocked: base kept moving`.
+   - 11: BASE moved or the head changed. `git fetch origin && git merge --no-edit origin/BASE`. Resolve conflicts: in PLAN_PATH keep every `[x]` from both sides; elsewhere keep both sides' intent. If the merge brought in changes outside PLAN_PATH, rerun the step-4 checks; a merge of only PLAN_PATH changes needs no local rerun (CI runs on push). Commit, push, repeat 6.3. Only a round whose merge had conflicts counts toward the limit: after 3 such rounds, or 10 rounds of exit 11 in all, stop with `blocked: base kept moving`.
    - 12: stop with `blocked: checks never appeared on <PR url>`.
    - 14: stop with `blocked: checks still pending after 60 minutes on <PR url>`.
    - 13: merged, BASE is red. Go to 6.4.
