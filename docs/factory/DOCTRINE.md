@@ -15,7 +15,7 @@ Mechanical here, all in this repository and installed by `bun run sync`:
 | `plan-worker-lite` | `.rulesync/subagents/plan-worker-lite.md` | The same procedure and models for bullets tagged `[lite]`; a separate agent so the lane can get a cheaper apply model again |
 | `factory` CLI | `src/factory/` | Deterministic nodes: `plan-lint`, `plan-state`, `pr-land`, `main-health`, `fuel`, `notify`, `risk`, `status`, `doctor`, `gc`, `scorecard`, `brief`, `adopt` |
 | `factory-guard` | `omp/extensions/factory-guard.ts` | Blocks `gh pr merge` and force-push in plan-workers; writes heartbeats |
-| `RULES.md` | `omp/RULES.md` | Git workflow and the low-risk lane for every session |
+| `RULES.md` | `omp/RULES.md` | Git workflow and the landing lane for every session |
 
 Rule: when a step is deterministic, it is a `factory` subcommand with an exit code, not a paragraph in a prompt. Agents obey mechanical constraints (governors, quotas, gates), not appeals to common sense. Cursor's version: "constraints are more effective than instructions". Stripe's Minions interleave deterministic nodes with agent nodes; so does the loop.
 
@@ -29,7 +29,7 @@ Speed moves the bottleneck downstream. Merged PRs per week (author:@me) went 16 
 | --- | --- | --- |
 | Fuel | One Claude Max 20x account; 7-day usage hit 100% twice in 30 days. 2026-11-07: a `429` with `retry-after` 11.4 h killed workers and orchestrator; cycle-54 work sat uncommitted for 12 days. | `factory fuel` stops the loop at 98% of any Claude window (`FACTORY_FUEL_STOP_PCT`), alerts, and prints the resume command. Workers that hit a limit pause instead of failing. Interrupted work is committed as a resume point. |
 | Validation | Santati rewrite plan 64: 37/37 bullets merged, then a smoke test found consumer boot, blank env and `.env` loading failures. Outcomes tracked the *Done when* lines. | `factory plan-lint` (E3) refuses bullets without *Done when*; the plan-authoring skill requires *Proof* and a demo bullet last; Tinderbox apps gate on a dev boot. |
-| Human queue | 5 open draft PRs (oldest 2026-10-11); "merge all open PRs" typed by hand. | Low-risk lane in `RULES.md`: deps/ci/tests/private docs PRs land after one review and green CI. The queue holds only taste decisions. |
+| Human queue | 5 open draft PRs (oldest 2026-10-11); "merge all open PRs" typed by hand; then 7, 17, 19 "merge it" prompts in W47–W49. | Landing lane in `RULES.md`: a PR from an owner-started session lands after one review and green CI; unattended runs land only `factory risk` low-risk classes. The queue holds only what unattended runs could not land. |
 | Red default branch | ankusa: last 40 push `CI` runs 18 success, 13 failure, 9 cancelled; red after 16 of 46 merges; PR #150 merged 3m49s after opening, with no checks, then 4 jobs failed. | `factory pr-land` cannot merge without checks (exit 12), merges with `--match-head-commit`, then watches the default branch; the worker repairs once, then the loop stops the line. Preflight refuses a red default branch. |
 | Liveness | 10 archived "are we stuck?" prompts. | Heartbeats from `factory-guard`; `factory status` flags STALLED; `!factory status` in any session. |
 
