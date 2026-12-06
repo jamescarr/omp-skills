@@ -11,6 +11,7 @@ import {
   logIsFailing,
   notifyVerdict,
   parseWorktrees,
+  reviewDepthVerdict,
   runDoctor,
   syncVerdict,
 } from "./doctor.ts";
@@ -162,4 +163,15 @@ test("doctor --only sync reads origin/main from the remote; an unknown remote co
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("the review-depth check fails below depth 2, where plan-workers have no task tool", () => {
+  // 2026-12-05: at depth 1 the company-sim workers had no `task` tool, so 42 PRs merged on self-review only.
+  const low = reviewDepthVerdict("1\n");
+  expect(low.severity).toBe("fail");
+  expect(low.fix).toBe("omp config set task.maxRecursionDepth 2");
+  expect(reviewDepthVerdict("2").severity).toBe("ok");
+  expect(reviewDepthVerdict("-1").severity).toBe("ok");
+  expect(reviewDepthVerdict(undefined).severity).toBe("warn");
+  expect(reviewDepthVerdict("x").severity).toBe("warn");
 });
