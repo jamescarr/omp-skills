@@ -31,7 +31,7 @@ Commit the plan under `docs/plans/<name>.md` (or where the repo's AGENTS.md says
 
 - Bullets are numbered 1..N in file order, checked ones included; the numbers never change as boxes get ticked.
 - `(after: …)` lists prerequisite bullet ordinals and is the only ordering `/plan-loop` reads. Without it, bullets run in parallel (five at a time). Add it whenever a bullet needs another's code, schema or migration.
-- `[lite]` after the title marks a bullet with no design choice left (a pure function, a table of rows, a rename). `/plan-loop` hands it to `plan-worker-lite`, which runs the same procedure on the same models as `plan-worker` (Opus plans, Sonnet applies), so today the tag changes nothing. Leave the tag off when unsure.
+- `[lite]` after the title marks a bullet with no design choice left (a pure function, a table of rows, a rename). `/plan-loop` hands it to `plan-worker-lite`, which runs the same procedure on the same models as `plan-worker` (the `plan` role plans, the `executor` role applies), so today the tag changes nothing. Leave the tag off when unsure.
 - One bullet = one PR that leaves the default branch green and stands alone. If a bullet needs a follow-up PR to be correct, merge the two bullets or reorder.
 - `*Change:*` names files, modules and behavior; it may say how, but must say what.
 - `*Done when:*` is checked from outside the diff: a page renders a value, a command prints a line, a request returns a status, a job runs on a schedule. A test passing is evidence, not the condition.
