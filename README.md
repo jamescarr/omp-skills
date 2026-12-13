@@ -58,6 +58,7 @@ bun run sync       # check, rulesync generate, install WATCHDOG.yml entry, Herme
 | --- | --- |
 | `plan-lint <plan> [--committed]` | Checks bullet grammar, `(after: …)` tags, *Done when* lines (exit 4 on errors) |
 | `plan-state <plan>` | Bullet states, branches, worktrees and PRs from `origin/<default>` |
+| `plan-pick` | The plan `/plan-loop` walks when started without one: the newest-added lint-clean plan on `origin/<default>` with unchecked bullets (exit 3 when none) |
 | `pr-land <pr>` | The only merge path for agents: waits for checks, squash-merges with `--match-head-commit`, watches the default branch. Exit 0 landed, 10 checks failed, 11 behind base or head moved, 12 expected checks never appeared, 13 merged and default branch red, 14 checks timeout, 15 merged and default branch pending, 16 GitHub Actions is not starting jobs (billing; before or after the merge, see the `LAND:` line), 20 closed, 21 draft, 2 fork or usage |
 | `main-health [--wait]` | Default-branch verdict from push runs (exit 13 on red, 16 when the failing run never started over Actions billing) |
 | `fuel` | Claude usage; exit 30 at 98% (`FACTORY_FUEL_STOP_PCT`) |

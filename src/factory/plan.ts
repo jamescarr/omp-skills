@@ -4,6 +4,7 @@ import {
   type Command,
   type Ctx,
   expandHome,
+  Fail,
   ghRepo,
   parseCommandArgs,
   resolveDir,
@@ -306,4 +307,73 @@ export const planStateCommand: Command = async (args, ctx) => {
   const ready = bullets.filter((bullet) => bullet.state === "ready").length;
   const json: PlanStateReport = { base: repo.base, plan, total: bullets.length, done, bullets };
   return { code: 0, lines: [...renderTable(bullets), `PLAN: ${done}/${bullets.length} done, ${ready} ready`], json };
+};
+
+export interface PlanCandidate {
+  plan: string;
+  total: number;
+  done: number;
+  /** Date (YYYY-MM-DD) of the commit that added the file to `origin/<base>`. */
+  added: string;
+  /** `plan-lint` messages; a plan with any is listed but never picked. */
+  errors: string[];
+}
+
+export interface PlanPickReport {
+  base: string;
+  /** The newest-added lint-clean plan with unchecked bullets, or null. */
+  pick: PlanCandidate | null;
+  /** Every markdown file on `origin/<base>` with checklist bullets, newest-added first. */
+  candidates: PlanCandidate[];
+}
+
+function describe(candidate: PlanCandidate): string {
+  const lint = candidate.errors.length > 0 ? `, lint: ${candidate.errors[0]}` : "";
+  return `${candidate.plan} ${candidate.done}/${candidate.total} done (added ${candidate.added}${lint})`;
+}
+
+/**
+ * `factory plan-pick`: the plan `/plan-loop` walks when it is started without one. Every markdown
+ * file on `origin/<base>` with a checklist bullet is a candidate; the pick is the lint-clean one
+ * with unchecked bullets that was added to the branch most recently.
+ */
+export const planPickCommand: Command = async (args, ctx) => {
+  const usage = "usage: factory plan-pick [--repo <dir>]";
+  const { values } = parseCommandArgs(args, usage, { repo: { type: "string" } }, { min: 0, max: 0 });
+  const repo = await ghRepo(ctx, typeof values.repo === "string" ? values.repo : undefined);
+  const ref = `origin/${repo.base}`;
+  await run(ctx, "git", ["-C", repo.root, "fetch", "origin"]);
+  const grep = await ctx.exec("git", ["-C", repo.root, "grep", "-l", "-E", "^\\s*[-*] \\[[ xX]\\] ", ref, "--", "*.md"]);
+  if (grep.code > 1) throw new Fail(1, `git grep ${ref} failed: ${firstLine(grep.stderr)}`);
+  const prefix = `${ref}:`;
+  const paths = grep.stdout
+    .split("\n")
+    .filter((line) => line.startsWith(prefix))
+    .map((line) => line.slice(prefix.length));
+  const candidates: PlanCandidate[] = [];
+  for (const plan of paths) {
+    const content = await run(ctx, "git", ["-C", repo.root, "show", `${ref}:${plan}`]);
+    const bullets = parsePlan(content);
+    if (bullets.length === 0) continue;
+    const log = await run(ctx, "git", ["-C", repo.root, "log", "-1", "--diff-filter=A", "--format=%cs", ref, "--", plan]);
+    candidates.push({
+      plan,
+      total: bullets.length,
+      done: bullets.filter((bullet) => bullet.checked).length,
+      added: log.trim(),
+      errors: lintPlan(content).map(formatProblem),
+    });
+  }
+  candidates.sort((a, b) => (a.added === b.added ? (a.plan < b.plan ? -1 : a.plan > b.plan ? 1 : 0) : a.added < b.added ? 1 : -1));
+  const open = candidates.filter((candidate) => candidate.errors.length === 0 && candidate.done < candidate.total);
+  const pick = open[0] ?? null;
+  const json: PlanPickReport = { base: repo.base, pick, candidates };
+  if (pick === null) {
+    const lines = [`PLAN: none (no lint-clean plan with unchecked bullets on ${ref})`];
+    for (const candidate of candidates) lines.push(`  skipped: ${describe(candidate)}`);
+    return { code: 3, lines, json };
+  }
+  const lines = [`PLAN: ${describe(pick)}`];
+  for (const candidate of open.slice(1)) lines.push(`  also open: ${describe(candidate)}`);
+  return { code: 0, lines, json };
 };

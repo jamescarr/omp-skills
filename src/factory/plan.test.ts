@@ -10,8 +10,10 @@ import {
   bulletStates,
   lintPlan,
   parsePlan,
+  type PlanPickReport,
   type PlanStateReport,
   planLintCommand,
+  planPickCommand,
   planStateCommand,
   worktreePath,
 } from "./plan.ts";
@@ -304,5 +306,81 @@ describe("naming", () => {
     expect(bulletBranch("docs/plans/drawdown-v1.md", 3)).toBe("plan/drawdown-v1-b3");
     expect(worktreePath("/Users/x/ankusa", 2)).toBe("/Users/x/ankusa.plan-loop/b2");
     expect(worktreePath("/Users/x/trailing/", 1)).toBe("/Users/x/trailing.plan-loop/b1");
+  });
+});
+
+describe("planPickCommand", () => {
+  const openPlan = ["- [x] add a.txt", "- [ ] add b.txt", "  *Done when:* `cat b.txt`", ""].join("\n");
+  const donePlan = ["- [x] add a.txt", "- [x] add b.txt", ""].join("\n");
+  const unlintable = ["- [ ] no done-when line here", ""].join("\n");
+
+  async function fixture(
+    files: Record<string, { content: string; added: string }>,
+  ): Promise<{ root: string; ctx: Ctx }> {
+    const root = await tempDir();
+    const rules: Record<string, Rule> = {
+      [`git -C ${root} rev-parse --show-toplevel`]: { stdout: `${root}\n` },
+      "gh repo view --json nameWithOwner,defaultBranchRef,isPrivate": ghRepoRule,
+      [`git -C ${root} fetch origin`]: {},
+      [`git -C ${root} grep -l -E ^\\s*[-*] \\[[ xX]\\]  origin/main -- *.md`]: {
+        code: Object.keys(files).length === 0 ? 1 : 0,
+        stdout: Object.keys(files)
+          .map((path) => `origin/main:${path}\n`)
+          .join(""),
+      },
+    };
+    for (const [path, file] of Object.entries(files)) {
+      rules[`git -C ${root} show origin/main:${path}`] = { stdout: file.content };
+      rules[`git -C ${root} log -1 --diff-filter=A --format=%cs origin/main -- ${path}`] = { stdout: `${file.added}\n` };
+    }
+    return { root, ctx: fakeCtx(root, rules) };
+  }
+
+  test("picks the newest-added lint-clean plan with unchecked bullets and lists the other open ones", async () => {
+    const { root, ctx } = await fixture({
+      "docs/plans/old.md": { content: openPlan, added: "2026-12-01" },
+      "docs/plans/new.md": { content: openPlan, added: "2026-12-13" },
+      "docs/plans/finished.md": { content: donePlan, added: "2026-12-12" },
+      "README.md": { content: unlintable, added: "2026-12-13" },
+    });
+    const outcome = await planPickCommand(["--repo", root], ctx);
+    expect(outcome.code).toBe(0);
+    expect(outcome.lines).toEqual([
+      "PLAN: docs/plans/new.md 1/2 done (added 2026-12-13)",
+      "  also open: docs/plans/old.md 1/2 done (added 2026-12-01)",
+    ]);
+    const report = outcome.json as PlanPickReport;
+    expect(report.pick?.plan).toBe("docs/plans/new.md");
+    expect(report.candidates.map((c) => c.plan)).toEqual([
+      "README.md",
+      "docs/plans/new.md",
+      "docs/plans/finished.md",
+      "docs/plans/old.md",
+    ]);
+    expect(report.candidates[0]?.errors).toEqual([
+      'LINT: error E3 bullet 1: no *Done when:* line in the bullet and no "### <n>. " heading for it',
+    ]);
+  });
+
+  test("exits 3 and names what it skipped when no plan is open", async () => {
+    const { root, ctx } = await fixture({
+      "docs/plans/finished.md": { content: donePlan, added: "2026-12-12" },
+      "README.md": { content: unlintable, added: "2026-12-13" },
+    });
+    const outcome = await planPickCommand(["--repo", root], ctx);
+    expect(outcome.code).toBe(3);
+    expect(outcome.lines).toEqual([
+      "PLAN: none (no lint-clean plan with unchecked bullets on origin/main)",
+      '  skipped: README.md 0/1 done (added 2026-12-13, lint: LINT: error E3 bullet 1: no *Done when:* line in the bullet and no "### <n>. " heading for it)',
+      "  skipped: docs/plans/finished.md 2/2 done (added 2026-12-12)",
+    ]);
+    expect((outcome.json as PlanPickReport).pick).toBeNull();
+  });
+
+  test("exits 3 when the branch has no checklist at all", async () => {
+    const { root, ctx } = await fixture({});
+    const outcome = await planPickCommand(["--repo", root], ctx);
+    expect(outcome.code).toBe(3);
+    expect(outcome.lines).toEqual(["PLAN: none (no lint-clean plan with unchecked bullets on origin/main)"]);
   });
 });
