@@ -315,6 +315,8 @@ export interface PlanCandidate {
   done: number;
   /** Date (YYYY-MM-DD) of the commit that added the file to `origin/<base>`. */
   added: string;
+  /** The same commit's time in epoch seconds: the sort key, since several plans land on one day. */
+  addedAt: number;
   /** `plan-lint` messages; a plan with any is listed but never picked. */
   errors: string[];
 }
@@ -343,7 +345,17 @@ export const planPickCommand: Command = async (args, ctx) => {
   const repo = await ghRepo(ctx, typeof values.repo === "string" ? values.repo : undefined);
   const ref = `origin/${repo.base}`;
   await run(ctx, "git", ["-C", repo.root, "fetch", "origin"]);
-  const grep = await ctx.exec("git", ["-C", repo.root, "grep", "-l", "-E", "^\\s*[-*] \\[[ xX]\\] ", ref, "--", "*.md"]);
+  const grep = await ctx.exec("git", [
+    "-C",
+    repo.root,
+    "grep",
+    "-l",
+    "-E",
+    "^[[:space:]]*[-*] \\[[ xX]\\] ",
+    ref,
+    "--",
+    "*.md",
+  ]);
   if (grep.code > 1) throw new Fail(1, `git grep ${ref} failed: ${firstLine(grep.stderr)}`);
   const prefix = `${ref}:`;
   const paths = grep.stdout
@@ -355,16 +367,18 @@ export const planPickCommand: Command = async (args, ctx) => {
     const content = await run(ctx, "git", ["-C", repo.root, "show", `${ref}:${plan}`]);
     const bullets = parsePlan(content);
     if (bullets.length === 0) continue;
-    const log = await run(ctx, "git", ["-C", repo.root, "log", "-1", "--diff-filter=A", "--format=%cs", ref, "--", plan]);
+    const log = await run(ctx, "git", ["-C", repo.root, "log", "-1", "--diff-filter=A", "--format=%ct %cs", ref, "--", plan]);
+    const [epoch, date] = log.trim().split(" ");
     candidates.push({
       plan,
       total: bullets.length,
       done: bullets.filter((bullet) => bullet.checked).length,
-      added: log.trim(),
+      added: date ?? "",
+      addedAt: Number(epoch),
       errors: lintPlan(content).map(formatProblem),
     });
   }
-  candidates.sort((a, b) => (a.added === b.added ? (a.plan < b.plan ? -1 : a.plan > b.plan ? 1 : 0) : a.added < b.added ? 1 : -1));
+  candidates.sort((a, b) => b.addedAt - a.addedAt || (a.plan < b.plan ? -1 : a.plan > b.plan ? 1 : 0));
   const open = candidates.filter((candidate) => candidate.errors.length === 0 && candidate.done < candidate.total);
   const pick = open[0] ?? null;
   const json: PlanPickReport = { base: repo.base, pick, candidates };

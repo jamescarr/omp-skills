@@ -315,14 +315,14 @@ describe("planPickCommand", () => {
   const unlintable = ["- [ ] no done-when line here", ""].join("\n");
 
   async function fixture(
-    files: Record<string, { content: string; added: string }>,
+    files: Record<string, { content: string; added: string; at?: number }>,
   ): Promise<{ root: string; ctx: Ctx }> {
     const root = await tempDir();
     const rules: Record<string, Rule> = {
       [`git -C ${root} rev-parse --show-toplevel`]: { stdout: `${root}\n` },
       "gh repo view --json nameWithOwner,defaultBranchRef,isPrivate": ghRepoRule,
       [`git -C ${root} fetch origin`]: {},
-      [`git -C ${root} grep -l -E ^\\s*[-*] \\[[ xX]\\]  origin/main -- *.md`]: {
+      [`git -C ${root} grep -l -E ^[[:space:]]*[-*] \\[[ xX]\\]  origin/main -- *.md`]: {
         code: Object.keys(files).length === 0 ? 1 : 0,
         stdout: Object.keys(files)
           .map((path) => `origin/main:${path}\n`)
@@ -331,7 +331,9 @@ describe("planPickCommand", () => {
     };
     for (const [path, file] of Object.entries(files)) {
       rules[`git -C ${root} show origin/main:${path}`] = { stdout: file.content };
-      rules[`git -C ${root} log -1 --diff-filter=A --format=%cs origin/main -- ${path}`] = { stdout: `${file.added}\n` };
+      rules[`git -C ${root} log -1 --diff-filter=A --format=%ct %cs origin/main -- ${path}`] = {
+        stdout: `${file.at ?? Date.parse(file.added) / 1000} ${file.added}\n`,
+      };
     }
     return { root, ctx: fakeCtx(root, rules) };
   }
@@ -382,5 +384,33 @@ describe("planPickCommand", () => {
     const outcome = await planPickCommand(["--repo", root], ctx);
     expect(outcome.code).toBe(3);
     expect(outcome.lines).toEqual(["PLAN: none (no lint-clean plan with unchecked bullets on origin/main)"]);
+  });
+});
+
+describe("planPickCommand same-day plans", () => {
+  test("two plans added on one day: the later commit wins, not the alphabetically first path", async () => {
+    const root = await tempDir();
+    const openPlan = ["- [ ] add b.txt", "  *Done when:* `cat b.txt`", ""].join("\n");
+    const files: Record<string, number> = { "docs/plans/a-first.md": 1765560000, "docs/plans/z-later.md": 1765570000 };
+    const rules: Record<string, Rule> = {
+      [`git -C ${root} rev-parse --show-toplevel`]: { stdout: `${root}\n` },
+      "gh repo view --json nameWithOwner,defaultBranchRef,isPrivate": ghRepoRule,
+      [`git -C ${root} fetch origin`]: {},
+      [`git -C ${root} grep -l -E ^[[:space:]]*[-*] \\[[ xX]\\]  origin/main -- *.md`]: {
+        stdout: Object.keys(files)
+          .map((path) => `origin/main:${path}\n`)
+          .join(""),
+      },
+    };
+    for (const [path, at] of Object.entries(files)) {
+      rules[`git -C ${root} show origin/main:${path}`] = { stdout: openPlan };
+      rules[`git -C ${root} log -1 --diff-filter=A --format=%ct %cs origin/main -- ${path}`] = { stdout: `${at} 2026-12-12\n` };
+    }
+    const outcome = await planPickCommand(["--repo", root], fakeCtx(root, rules));
+    expect(outcome.lines).toEqual([
+      "PLAN: docs/plans/z-later.md 0/1 done (added 2026-12-12)",
+      "  also open: docs/plans/a-first.md 0/1 done (added 2026-12-12)",
+    ]);
+    expect((outcome.json as PlanPickReport).pick?.addedAt).toBe(1765570000);
   });
 });
