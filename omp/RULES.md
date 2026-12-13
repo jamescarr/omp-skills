@@ -2,7 +2,6 @@
 
 After every run that changes files in a git repository, finish by committing, pushing, and opening or updating a pull request. Use the `gh-pr-workflow` skill for the mechanics.
 
-- Stage only the files this run changed. Leave unrelated working-tree changes alone.
 - Never commit or push to the default branch (`main`/`master`). If on it, stop and ask for a branch name.
 - Push with `git push -u origin HEAD`. Never force-push. Never bypass hooks with `--no-verify`.
 - Open the PR as a draft (`gh pr create --draft`).
