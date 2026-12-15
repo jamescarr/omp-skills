@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { itemLinked, median, parseSession, redHours, type RunRow, summarizeNotifyLog } from "./scorecard.ts";
+import {
+  itemLinked,
+  median,
+  parseSession,
+  redHours,
+  type RunRow,
+  summarizeNotifyLog,
+  summarizeSinkLedger,
+} from "./scorecard.ts";
 
 /** One transcript line in the shape omp writes under AGENT/sessions/<project>/. */
 function message(role: "user" | "assistant" | "toolResult", text: string): string {
@@ -38,10 +46,26 @@ describe("parseSession", () => {
   test("counts merges, blocks, reasons and human nudges of a plan-loop run", () => {
     expect(parseSession(planLoop)).toEqual({
       isPlanLoop: true,
+      isSinkLoop: false,
       userMessages: 2,
       merged: 1,
       blocked: 1,
       blockedReasons: ["WORKTREE is not a worktree on BRANCH"],
+    });
+  });
+
+  test("marks a sink-loop run as a sink loop and counts its results", () => {
+    const sinkLoop = [
+      message("user", "Run the sink loop for `factory --epic 12`. You are the orchestrator."),
+      message("toolResult", "sink-worker finished\nRESULT: merged https://github.com/o/r/pull/21 9f8e7d6\n"),
+    ].join("\n");
+    expect(parseSession(sinkLoop)).toEqual({
+      isPlanLoop: false,
+      isSinkLoop: true,
+      userMessages: 1,
+      merged: 1,
+      blocked: 0,
+      blockedReasons: [],
     });
   });
 
@@ -53,6 +77,7 @@ describe("parseSession", () => {
     ].join("\n");
     expect(parseSession(other)).toEqual({
       isPlanLoop: false,
+      isSinkLoop: false,
       userMessages: 2,
       merged: 1,
       blocked: 0,
@@ -135,6 +160,21 @@ describe("median", () => {
     [[10, 20], 15],
   ])("median(%p) = %p", (values, expected) => {
     expect(median(values as number[])).toBe(expected);
+  });
+});
+
+describe("summarizeSinkLedger", () => {
+  test("counts settled outcomes inside the window and ignores other events", () => {
+    const ledger = [
+      { ts: "2026-11-19T11:00:00.000Z", repo: "o/r", sink: "factory", ref: "o/r#1", event: "settled", outcome: "merged" },
+      { ts: "2026-11-19T11:10:00.000Z", repo: "o/r", sink: "factory", ref: "o/r#2", event: "settled", outcome: "merged" },
+      { ts: "2026-11-19T11:20:00.000Z", repo: "o/r", sink: "factory", ref: "o/r#3", event: "settled", outcome: "review" },
+      { ts: "2026-11-19T11:30:00.000Z", repo: "o/r", sink: "factory", ref: "o/r#4", event: "added" },
+      { ts: "2026-10-01T09:00:00.000Z", repo: "o/r", sink: "factory", ref: "o/r#5", event: "settled", outcome: "done" },
+    ]
+      .map((row) => JSON.stringify(row))
+      .join("\n");
+    expect(summarizeSinkLedger(ledger, NOW - 7 * 86_400_000)).toEqual({ merged: 2, review: 1 });
   });
 });
 

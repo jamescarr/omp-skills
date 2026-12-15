@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Ctx, type Outcome, pathsFor } from "./ctx.ts";
 import type { ExecResult } from "./exec.ts";
-import { bulletMarker, planMarker } from "./items.ts";
+import { bulletMarker, planMarker } from "./sink-github.ts";
 import { planImportCommand } from "./plan-import.ts";
 
 const REPO_JSON = JSON.stringify({

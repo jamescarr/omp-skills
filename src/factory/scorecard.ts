@@ -13,11 +13,13 @@ import {
   runJson,
 } from "./ctx.ts";
 import { runDoctor } from "./doctor.ts";
-import { listItems } from "./items.ts";
+import { ITEM } from "./sink.ts";
+import { listGhItems } from "./sink-github.ts";
 import { mainHealth } from "./land.ts";
 
 const DAY_MS = 86_400_000;
 const PLAN_LOOP_PREFIX = "Run the plan loop for the committed plan";
+const SINK_LOOP_PREFIX = "Run the sink loop for";
 /**
  * A worker's closing line names a concrete URL, or the reason plus `; PR <url|none>`. The worker prompt's
  * templates (`RESULT: merged <PR url> …`, `RESULT: blocked <one-sentence reason>; PR …`) are quoted in
@@ -31,9 +33,10 @@ const PR_FIELDS = "number,createdAt,mergedAt,headRefName,closingIssuesReferences
 const RUN_FIELDS = "workflowName,status,conclusion,createdAt,updatedAt,url";
 const USAGE = "usage: factory scorecard [--days <n>]";
 
-/** What one transcript says about a plan-loop run. */
+/** What one transcript says about a plan-loop or sink-loop run. */
 export interface SessionStats {
   isPlanLoop: boolean;
+  isSinkLoop: boolean;
   userMessages: number;
   merged: number;
   blocked: number;
@@ -77,9 +80,12 @@ export interface RepoScore {
 
 export interface GlobalScore {
   planLoopSessions: number;
+  sinkLoopSessions: number;
   nudges: number;
   resultsMerged: number;
   resultsBlocked: number;
+  /** Settled sink outcomes in the window, counted by outcome. */
+  sinkOutcomes: Record<string, number>;
   /** Merged PRs in the window that close a `factory` issue, across registered repositories. */
   itemsMerged: number;
   blockedReasons: Array<{ reason: string; count: number }>;
@@ -136,6 +142,12 @@ interface NotifyRow {
   title?: string;
 }
 
+interface SinkLedgerRow {
+  ts?: string;
+  event?: string;
+  outcome?: string;
+}
+
 function textOf(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
@@ -147,7 +159,14 @@ function textOf(content: unknown): string {
 
 /** Parse one session transcript (JSONL) into the numbers the scorecard reports. */
 export function parseSession(text: string): SessionStats {
-  const stats: SessionStats = { isPlanLoop: false, userMessages: 0, merged: 0, blocked: 0, blockedReasons: [] };
+  const stats: SessionStats = {
+    isPlanLoop: false,
+    isSinkLoop: false,
+    userMessages: 0,
+    merged: 0,
+    blocked: 0,
+    blockedReasons: [],
+  };
   let firstUser: string | undefined;
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
@@ -175,6 +194,7 @@ export function parseSession(text: string): SessionStats {
     }
   }
   stats.isPlanLoop = (firstUser ?? "").trimStart().startsWith(PLAN_LOOP_PREFIX);
+  stats.isSinkLoop = (firstUser ?? "").trimStart().startsWith(SINK_LOOP_PREFIX);
   return stats;
 }
 
@@ -254,8 +274,27 @@ export function summarizeNotifyLog(text: string, cutoff: number): { fuelStops: n
   return { fuelStops, alerts };
 }
 
-/** Top-level transcripts (`sessions/<project>/<session>.jsonl`) touched inside the window. */
-function planLoopStats(ctx: Ctx, cutoff: number): SessionStats[] {
+/** Settled outcomes recorded in the sink ledger inside the window, counted by outcome. */
+export function summarizeSinkLedger(text: string, cutoff: number): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") continue;
+    let row: SinkLedgerRow;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (row.event !== "settled" || row.outcome === undefined) continue;
+    const ts = row.ts === undefined ? Number.NaN : Date.parse(row.ts);
+    if (!Number.isNaN(ts) && ts < cutoff) continue;
+    counts[row.outcome] = (counts[row.outcome] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** Top-level transcripts (`sessions/<project>/<session>.jsonl`) of plan-loop and sink-loop runs touched inside the window. */
+function loopStats(ctx: Ctx, cutoff: number): SessionStats[] {
   const root = join(ctx.paths.agent, "sessions");
   let projects: string[];
   try {
@@ -278,7 +317,7 @@ function planLoopStats(ctx: Ctx, cutoff: number): SessionStats[] {
       try {
         if (statSync(path).mtimeMs < cutoff) continue;
         const parsed = parseSession(readFileSync(path, "utf8"));
-        if (parsed.isPlanLoop) stats.push(parsed);
+        if (parsed.isPlanLoop || parsed.isSinkLoop) stats.push(parsed);
       } catch {
         continue;
       }
@@ -310,7 +349,7 @@ async function scoreRepo(
   const merged = prs.filter(
     (pr): pr is PrRow & { mergedAt: string } => pr.mergedAt !== null && Date.parse(pr.mergedAt) >= window.cutoff,
   );
-  const factoryNumbers = new Set((await listItems(ctx, repo, { state: "all" })).map((item) => item.number));
+  const factoryNumbers = new Set((await listGhItems(ctx, repo, { labels: [ITEM], state: "all" })).map((item) => item.number));
   const items = itemLinked(merged, factoryNumbers).length;
   const minutes = merged.map((pr) => (Date.parse(pr.mergedAt) - Date.parse(pr.createdAt)) / 60_000);
   const pushRuns = (
@@ -401,9 +440,11 @@ export const scorecardCommand: Command = async (args, ctx) => {
     }),
   );
 
-  const sessions = planLoopStats(ctx, cutoff);
+  const sessions = loopStats(ctx, cutoff);
   const notifyLog = join(ctx.paths.state, "notify.log");
   const notify = summarizeNotifyLog(existsSync(notifyLog) ? readFileSync(notifyLog, "utf8") : "", cutoff);
+  const sinkLedger = join(ctx.paths.state, "sink-ledger.jsonl");
+  const sinkOutcomes = summarizeSinkLedger(existsSync(sinkLedger) ? readFileSync(sinkLedger, "utf8") : "", cutoff);
   const drafts = await runJson<DraftRow[]>(ctx, "gh", [
     "search",
     "prs",
@@ -421,10 +462,12 @@ export const scorecardCommand: Command = async (args, ctx) => {
   const checks = await runDoctor(ctx);
 
   const global: GlobalScore = {
-    planLoopSessions: sessions.length,
+    planLoopSessions: sessions.filter((session) => session.isPlanLoop).length,
+    sinkLoopSessions: sessions.filter((session) => session.isSinkLoop).length,
     nudges: sessions.reduce((sum, session) => sum + Math.max(0, session.userMessages - 1), 0),
     resultsMerged: sessions.reduce((sum, session) => sum + session.merged, 0),
     resultsBlocked: sessions.reduce((sum, session) => sum + session.blocked, 0),
+    sinkOutcomes,
     itemsMerged: repos.reduce((sum, repo) => sum + repo.items, 0),
     blockedReasons: topReasons(sessions.flatMap((session) => session.blockedReasons)),
     fuelStops: notify.fuelStops,
@@ -458,9 +501,20 @@ export const scorecardCommand: Command = async (args, ctx) => {
     "| metric | value |",
     "| --- | --- |",
     `| plan-loop sessions | ${global.planLoopSessions} |`,
+    `| sink-loop sessions | ${global.sinkLoopSessions} |`,
     `| human nudges | ${global.nudges} |`,
     `| RESULT: merged | ${global.resultsMerged} |`,
     `| RESULT: blocked | ${global.resultsBlocked} |`,
+    `| sink outcomes | ${
+      Object.keys(global.sinkOutcomes).length === 0
+        ? "–"
+        : cell(
+            Object.entries(global.sinkOutcomes)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([outcome, count]) => `${outcome} ${count}`)
+              .join("; "),
+          )
+    } |`,
     `| merged PRs closing an item | ${global.itemsMerged} |`,
     `| blocked reasons | ${
       global.blockedReasons.length === 0

@@ -6,7 +6,7 @@ import { parse as parseYaml } from "yaml";
 import { adoptCommand } from "./adopt.ts";
 import { type Ctx, pathsFor, reposFile } from "./ctx.ts";
 import type { Exec } from "./exec.ts";
-import { LABELS } from "./items.ts";
+import { LABELS } from "./sink.ts";
 
 const tempDirs: string[] = [];
 afterAll(async () => {
