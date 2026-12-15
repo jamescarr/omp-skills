@@ -24,9 +24,9 @@ export interface Heartbeat {
 }
 
 export interface StatusWorktree {
-  /** Heartbeat key: `<repo dir>-b<n>` for a plan bullet, `<repo dir>-i<n>` for a queue item. */
+  /** Heartbeat key: `<repo dir>-b<n>` for a plan bullet, `<repo dir>-i-<key>` for a sink item. */
   key: string;
-  /** Bullet or item number from the worktree path. */
+  /** Bullet number from the worktree path; 0 for a sink item. */
   n: number;
   path: string;
   branch: string;
@@ -71,7 +71,7 @@ export const TOOL_STALL_MS = 90 * 60_000;
 /** A `tool` heartbeat running one of the long commands gets this long instead. */
 export const TOOL_LONG_STALL_MS = 240 * 60_000;
 const LONG_COMMANDS = ["lockf", "pr-land", "main-health --wait"];
-const PLAN_WORKTREE = /(?:^|\/)([^/]+)\.plan-loop\/([bi]\d+)$/;
+const PLAN_WORKTREE = /(?:^|\/)([^/]+)\.plan-loop\/(b\d+|i-[a-z0-9][a-z0-9-]*)$/;
 
 /** Whether a heartbeat means the worker behind it is stuck. Pure, so the thresholds are testable. */
 export function heartbeatStalled(state: string, since: string, command: string, nowMs: number): boolean {
@@ -188,7 +188,8 @@ async function planWorktrees(
       const match = PLAN_WORKTREE.exec(entry.path);
       if (!match || match[1] === undefined || match[2] === undefined) return [];
       const key = `${match[1]}-${match[2]}`;
-      return [{ path: entry.path, branch: entry.branch ?? "<detached>", key, n: Number(match[2].slice(1)) }];
+      const n = match[2].startsWith("b") ? Number(match[2].slice(1)) : 0;
+      return [{ path: entry.path, branch: entry.branch ?? "<detached>", key, n }];
     })
     .sort((a, b) => a.n - b.n || a.key.localeCompare(b.key));
 }

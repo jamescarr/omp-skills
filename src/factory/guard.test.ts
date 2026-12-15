@@ -22,7 +22,7 @@ describe("blockReason", () => {
   test.each(["git push --force-with-lease", "git push --force origin HEAD", "git push -f"])(
     "blocks force-push: %s",
     (command) => {
-      expect(blockReason(command)).toBe("plan-worker never force-pushes.");
+      expect(blockReason(command)).toBe("workers never force-push.");
     },
   );
 
@@ -36,9 +36,12 @@ describe("heartbeatKey", () => {
     expect(heartbeatKey("git status # cwd=/r/app.plan-loop/b3")).toBe("app-b3");
   });
 
-  test("a queue item worktree keys by repository and issue number, not by agent id", () => {
-    expect(heartbeatKey("git status # cwd=/x/app.plan-loop/i12")).toBe("app-i12");
-    expect(heartbeatKey("factory pr-land 3 --repo /x/app.plan-loop/i12")).toBe("app-i12");
+  test.each([
+    ["git status # cwd=/x/app.plan-loop/i-12", "app-i-12"],
+    ["factory pr-land 3 --repo /x/app.plan-loop/i-12", "app-i-12"],
+    ["git status # cwd=/x/app.plan-loop/i-san-123", "app-i-san-123"],
+  ])("a sink item worktree keys by repository and item ref: %s", (command, key) => {
+    expect(heartbeatKey(command)).toBe(key);
   });
 
   test("a command that names no worktree yields no key", () => {
@@ -48,7 +51,7 @@ describe("heartbeatKey", () => {
 });
 
 describe("isWorker", () => {
-  test.each(["plan-worker", "plan-worker-lite"])("fences the %s subagent", (name) => {
+  test.each(["plan-worker", "plan-worker-lite", "sink-worker"])("fences the %s subagent", (name) => {
     expect(isWorker({ agent: { kind: "sub", name, id: "a1" } })).toBe(true);
   });
 

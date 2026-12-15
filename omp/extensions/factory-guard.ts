@@ -1,4 +1,4 @@
-// factory-guard: mechanical fences and heartbeat for plan-worker and plan-worker-lite subagents.
+// factory-guard: mechanical fences and heartbeat for plan-worker, plan-worker-lite and sink-worker subagents.
 // Source of truth: omp-skills/omp/extensions/factory-guard.ts (installed by `bun run sync`).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -8,7 +8,7 @@ import { join } from "node:path";
 const AT_COMMAND = String.raw`(?:^|[;&|(\n]\s*|\$\(\s*)`;
 const MERGE = new RegExp(`${AT_COMMAND}gh\\s+pr\\s+merge\\b|${AT_COMMAND}gh\\s+api\\b[^\\n]*\\/pulls\\/\\d+\\/merge\\b`);
 const FORCE_PUSH = /\bgit\b[^\n;|&]*\bpush\b[^\n;|&]*\s(--force(-with-lease)?|-f)\b/;
-const BULLET = /([^/\s"']+)\.plan-loop\/([bi]\d+)/;
+const BULLET = /([^/\s"']+)\.plan-loop\/(b\d+|i-[a-z0-9][a-z0-9-]*)/;
 const DIR = join(homedir(), ".local", "state", "factory", "heartbeat");
 const keys = new Map<string, string>();
 
@@ -23,14 +23,15 @@ export function commandOf(event: any): string {
 }
 
 export function blockReason(command: string): string | undefined {
-  if (MERGE.test(command)) return "plan-worker merges only through `factory pr-land <PR> --repo WORKTREE` (it waits for checks, merges with --match-head-commit, then watches the default branch). Run that instead.";
-  if (FORCE_PUSH.test(command)) return "plan-worker never force-pushes.";
+  if (MERGE.test(command)) return "workers merge only through `factory pr-land <PR> --repo WORKTREE` (it waits for checks, merges with --match-head-commit, then watches the default branch). Run that instead.";
+  if (FORCE_PUSH.test(command)) return "workers never force-push.";
   return undefined;
 }
 
 /**
  * Heartbeat key for the worktree a command names: `app.plan-loop/b3` → `app-b3` for a plan bullet,
- * `app.plan-loop/i12` → `app-i12` for a queue item. Undefined when the command names no worktree.
+ * `app.plan-loop/i-12` → `app-i-12` and `app.plan-loop/i-san-123` → `app-i-san-123` for a sink item.
+ * Undefined when the command names no worktree.
  */
 export function heartbeatKey(command: string): string | undefined {
   const m = BULLET.exec(command);
@@ -46,7 +47,7 @@ function beat(agentId: string, state: string, command = "", error = ""): void {
 }
 
 export const isWorker = (ctx: any) =>
-  ctx?.agent?.kind === "sub" && (ctx?.agent?.name === "plan-worker" || ctx?.agent?.name === "plan-worker-lite");
+  ctx?.agent?.kind === "sub" && (ctx?.agent?.name === "plan-worker" || ctx?.agent?.name === "plan-worker-lite" || ctx?.agent?.name === "sink-worker");
 
 export default function (pi: any) {
   pi.on("tool_call", async (event: any, ctx: any) => {
