@@ -4,7 +4,6 @@ Every rule that constrains agents, where it lives, and the incident that justifi
 
 | # | Fence | Lives in | Since | Why |
 | --- | --- | --- | --- | --- |
-| 1 | Stage only the files this run changed | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): several agents and the owner share working trees. |
 | 2 | Never commit or push to the default branch | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): every change passes through a PR and its checks. |
 | 3 | Push with `-u origin HEAD`; never force-push; never `--no-verify` | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): history and hooks are the audit trail. |
 | 4 | Open PRs as drafts | `omp/RULES.md` | 2026-10-07 | Rationale (no recorded incident): a draft is the owner's review queue. |
