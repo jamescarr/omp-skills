@@ -1,0 +1,38 @@
+title: 4 — The income statement gives the range for a column that is not settled
+prompt: |-
+  - [ ] **4 — The income statement gives the range for a column that is not settled** [owner-review]
+    *Change:* on the business page and on a report, a column that is not settled reads the range in its Gross margin, EBITDA and Adjusted EBITDA cells and "—" in EBITDA margin; the report's table gains the business page's "Not settled" sentence.
+    *Done when:* the Proof's business shows "$500,000.00 to $850,000.00" for EBITDA in the 2025 and Total columns of both tables, and no single EBITDA in them.
+    *Proof:* the command in "4." below prints the user to sign in as; screenshots `s4-business` (the business page, `?year=all`) and `s4-report` (an EBITDA report of that business).
+successCriteria: |2-
+    *Done when:* the Proof's business shows "$500,000.00 to $850,000.00" for EBITDA in the 2025 and Total columns of both tables, and no single EBITDA in them.
+    *Proof:* the command in "4." below prints the user to sign in as; screenshots `s4-business` (the business page, `?year=all`) and `s4-report` (an EBITDA report of that business).
+
+  ### 4. The income statement gives the range for a column that is not settled
+
+  Files: `lib/truebook_web/live/business_live.ex`, `lib/truebook_web/live/report_live.ex`, `docs/product/books.md`, `test/truebook_web/live/business_live_test.exs`, `test/truebook_web/live/report_live_test.exs`.
+
+  Why. `docs/product/taste.md`, "Never": no EBITDA or margin is shown as settled while money without an account could move it by more than 1% of revenue. The tiles and the headline hold the figures back; the income statement under them still prints one EBITDA for the same year, on the business page with a sentence above it, on a report with none.
+
+  * What an unsettled column reads, in both tables: Gross margin its range ("70.0% to 100.0%"), EBITDA and Adjusted EBITDA their ranges ("$500,000.00 to $850,000.00"), EBITDA margin "—". Every other row, and every cell of a settled column, reads as today. A cell that is a link stays one.
+  * `BusinessLive`: `column/5` becomes `column/6` with `bounds` as its last field. `year_columns/1` gives each year the `bounds` of its item of `summary.by_year` and the Total `summary.bounds`. `month_columns/3` gives the twelve months `nil` and the "Year" column that year's `bounds`: a month's cell has no room for a range, and the sentence above the table speaks for the months. `cell_text/3` gets, after its clause for a column without totals, the clauses for a column whose `bounds.settled?` is false: `:gross_margin` is `range_text(bounds.gross_margin, :percent)`, `:ebitda` and `:adjusted_ebitda` are `range_text(bounds.ebitda, :money)` and `range_text(bounds.adjusted_ebitda, :money)` (`TruebookWeb.LiveHelpers.range_text/2`), `:ebitda_margin` is "—". Each `<tr>` of the table gets `id={"statement-#{key}"}`. The sentence `#statement-unsettled` stays as it is.
+  * `ReportLive`: `columns/1` gives each column `bounds`: a year's own figures (they hold `"settled"` and the six `"…_low"` and `"…_high"` figures), the Total `figures["bounds"]`; nil for a report stored before reports had bounds, which reads as today. New `statement_text(column, key)`, used by the link and by the span of a cell in place of `display(column.figures[key])`: for a column whose `bounds["settled"]` is false it is `range(column.bounds, key)` for `"gross_margin"`, `"ebitda"` and `"adjusted_ebitda"` (the module's own `range/2`) and "—" for `"ebitda_margin"`; else `display(column.figures[key])`. Above the table's `<div class="overflow-x-auto">`, when any column is not settled: `<p id="statement-unsettled" class="px-5 pt-3 text-sm text-error">Not settled: the rows from gross profit down leave out the lines that have no account.</p>`.
+  * `docs/product/books.md`, "Reports", at the end of the item that starts "A report made while its period is not settled", add: "The income statement of a report and of the business page gives the same ranges in each column that is not settled, and no margin of EBITDA for it *(plan 2d)*."
+  * Tests, with `has_element?/3`: on the Proof's business `#statement-ebitda` and `#statement-adjusted_ebitda` hold "$500,000.00 to $850,000.00", `#statement-gross_margin` "70.0% to 100.0%", on both pages; a business with a settled 2024 beside the unsettled 2025 shows 2024's single figures; a report whose figures have no `"bounds"` shows single figures and no `#statement-unsettled`; the business page's month view shows the range in its "Year" column only.
+  * Proof (the business of bullets 8 to 10 of `rock-solid-2c-second-test`; the command prints the user to sign in as):
+
+    ```
+    mise exec -- mix run -e 'PRE op = bank.("Operating", "4417"); put.(op, "4000", "1000000", ~D[2025-03-03], "DEPOSIT"); put.(op, "6100", "-200000", ~D[2025-03-04], "LANDLORD"); put.(op, nil, "-300000", ~D[2025-03-05], "MYSTERY VENDOR"); put.(op, nil, "50000", ~D[2025-03-06], "MYSTERY PAYER"); IO.puts(u.email)'
+    ```
+
+    Screenshots of the Proof's business, the server started with `AI_CLIENT=golden`: `s4-business`, its page at `?year=all`; `s4-report`, an "EBITDA analysis" run on it, scrolled to the income statement.
+tags:
+  - truebook
+  - rock-solid-2d-review
+startingRepoRefs:
+  - github.com:jamescarr/truebook@06089c407afd3c0fb4dfb43d5347a144fbecfbfa
+x-omp:
+  planPath: docs/plans/rock-solid-2d-review.md
+  bullet: 4
+  base: main
+  pr: https://github.com/jamescarr/truebook/pull/112

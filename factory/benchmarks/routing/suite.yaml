@@ -1,0 +1,30 @@
+name: Plan-worker model routing
+description: Replays five merged truebook bullets from the commit each one started from, to compare which models plan and apply.
+worker: plan-worker
+correctnessScorer:
+  model: anthropic/claude-sonnet-5-5
+configurations:
+  - name: fable-plans-opus-applies
+    workers:
+      - worker: plan-worker
+        harness:
+          type: omp
+          model: anthropic/claude-fable-5-2
+        x-omp:
+          thinking: high
+          prewalkInto: anthropic/claude-opus-5-5
+  - name: opus-plans-sonnet-applies
+    workers:
+      - worker: plan-worker
+        harness:
+          type: omp
+          model: anthropic/claude-opus-5-5
+        x-omp:
+          thinking: high
+          prewalkInto: anthropic/claude-sonnet-5-5
+tasks:
+  - refused-file-waits
+  - sort-again-one-statement
+  - failed-sort-retried
+  - income-range-unsettled
+  - person-change-says-what
