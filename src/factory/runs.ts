@@ -199,6 +199,23 @@ export function runTranscripts(run: { session: string; name: string }): string[]
   return [...(existsSync(own) ? [own] : []), ...jsonlUnder(join(base, run.name))];
 }
 
+/**
+ * Every transcript under a `--session-dir`. `main` are the top-level sessions; the rest are their
+ * subagents', which sit in a directory named like the parent transcript without `.jsonl`.
+ */
+export function sessionTranscripts(dir: string): { main: string[]; sub: string[] } {
+  const main: string[] = [];
+  const sub: string[] = [];
+  for (const file of jsonlUnder(dir)) {
+    let nested = false;
+    for (let parent = join(file, ".."); parent.length > dir.length && parent.startsWith(dir); parent = join(parent, "..")) {
+      if (existsSync(`${parent}.jsonl`)) nested = true;
+    }
+    (nested ? sub : main).push(file);
+  }
+  return { main, sub };
+}
+
 export interface TranscriptStats {
   costUsd: number;
   tokens: number;

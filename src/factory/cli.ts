@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { adoptCommand } from "./adopt.ts";
+import { benchCommand } from "./bench.ts";
 import { briefCommand } from "./brief.ts";
 import { type Command, type Ctx, defaultCtx, Fail } from "./ctx.ts";
 import { doctorCommand } from "./doctor.ts";
@@ -30,6 +31,7 @@ const COMMANDS: Record<string, Command> = {
   adopt: adoptCommand,
   "spec-check": specCheckCommand,
   score: scoreCommand,
+  bench: benchCommand,
 };
 
 const USAGE = `usage: factory <${Object.keys(COMMANDS).join("|")}> [--json] [args]`;
