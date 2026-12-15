@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blockReason, commandOf, heartbeatKey, isWorker, workerKey } from "../../omp/extensions/factory-guard.ts";
+import { blockReason, commandOf, heartbeatKey, isFenced, isWorker, workerKey } from "../../omp/extensions/factory-guard.ts";
 
 describe("blockReason", () => {
   test.each([
@@ -7,6 +7,14 @@ describe("blockReason", () => {
     "cd /x && gh pr merge 3",
     "gh api repos/o/r/pulls/3/merge -X PUT",
     "echo $(gh pr merge 3)",
+    "/opt/homebrew/bin/gh pr merge 3",
+    "env /opt/homebrew/bin/gh pr merge 3 --squash",
+    "env GH_TOKEN=x gh pr merge 3",
+    "command gh pr merge 3",
+    "cd /x && /opt/homebrew/bin/gh api repos/o/r/pulls/3/merge -X PUT",
+    'gh "pr merge 3"',
+    'gh --subcommand "pr merge 3"',
+    "gh -j '{\"subcommand\":\"pr merge 3\"}'",
   ])("blocks merge: %s", (command) => {
     expect(blockReason(command)).toContain("factory pr-land");
   });
@@ -15,6 +23,10 @@ describe("blockReason", () => {
     "factory pr-land 3 --repo /x",
     "gh pr view 3",
     'gh pr create --body "never run gh pr merge yourself"',
+    "/opt/homebrew/bin/gh pr view 3",
+    'gh --subcommand "pr view 3"',
+    "echo foo/gh pr merge",
+    "git commit -m 'docs: why env gh pr merge is blocked'",
   ])("allows: %s", (command) => {
     expect(blockReason(command)).toBeUndefined();
   });
@@ -75,6 +87,13 @@ describe("workerKey", () => {
 describe("isWorker", () => {
   test.each(["plan-worker", "plan-worker-lite", "sink-worker"])("fences the %s subagent", (name) => {
     expect(isWorker({ agent: { kind: "sub", name, id: "a1" } })).toBe(true);
+    expect(isFenced({ agent: { kind: "sub", name, id: "a1" } })).toBe(true);
+  });
+
+  test("the inspector is fenced but is not a worker: it owns no worktree and sends no heartbeat", () => {
+    const ctx = { agent: { kind: "sub", name: "factory-inspector", id: "a4" } };
+    expect(isFenced(ctx)).toBe(true);
+    expect(isWorker(ctx)).toBe(false);
   });
 
   test.each([
@@ -83,6 +102,7 @@ describe("isWorker", () => {
     {},
   ])("leaves %j alone", (ctx) => {
     expect(isWorker(ctx)).toBe(false);
+    expect(isFenced(ctx)).toBe(false);
   });
 });
 

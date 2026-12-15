@@ -6,7 +6,13 @@ import { join } from "node:path";
 
 // A merge only counts at a command position, so prose such as a PR body that mentions "gh pr merge" is not blocked.
 const AT_COMMAND = String.raw`(?:^|[;&|(\n]\s*|\$\(\s*)`;
-const MERGE = new RegExp(`${AT_COMMAND}gh\\s+pr\\s+merge\\b|${AT_COMMAND}gh\\s+api\\b[^\\n]*\\/pulls\\/\\d+\\/merge\\b`);
+// `gh` at a command position may be path-qualified (`/opt/homebrew/bin/gh`) or wrapped (`env`, `command`, `exec`).
+const GH = String.raw`(?:(?:env|command|exec|nohup|time)\s+(?:-\S+\s+|\w+=\S*\s+)*)?(?:\S*\/)?gh`;
+// The mounted `gh` command also takes its subcommand quoted, after `--subcommand`, or in a `-j` JSON object.
+const SUBCOMMAND = String.raw`(?:--subcommand[=\s]\s*|-j\s+'\{\s*"subcommand"\s*:\s*)?["']?`;
+const MERGE = new RegExp(
+  `${AT_COMMAND}${GH}\\s+${SUBCOMMAND}pr\\s+merge\\b|${AT_COMMAND}${GH}\\s+${SUBCOMMAND}api\\b[^\\n]*\\/pulls\\/\\d+\\/merge\\b`,
+);
 const FORCE_PUSH = /\bgit\b[^\n;|&]*\bpush\b[^\n;|&]*\s(--force(-with-lease)?|-f)\b/;
 // The repository directory must follow a path slash and cannot contain `$` or `=`, so shell syntax such as
 // `W=$R.plan-loop/b3` is not mistaken for a path.
@@ -60,15 +66,20 @@ function beat(agentId: string, state: string, command = "", error = ""): void {
   writeFileSync(join(DIR, `${key}.json`), JSON.stringify({ key, agentId, state, since: new Date().toISOString(), command: command.slice(0, 200), error: error.slice(0, 200) }));
 }
 
-export const isWorker = (ctx: any) =>
-  ctx?.agent?.kind === "sub" && (ctx?.agent?.name === "plan-worker" || ctx?.agent?.name === "plan-worker-lite" || ctx?.agent?.name === "sink-worker");
+const WORKERS: Record<string, true> = { "plan-worker": true, "plan-worker-lite": true, "sink-worker": true };
+
+/** Subagents that own a worktree: they are fenced and send heartbeats. */
+export const isWorker = (ctx: any) => ctx?.agent?.kind === "sub" && WORKERS[ctx?.agent?.name] === true;
+
+/** Subagents the merge and force-push fences cover: the workers, and the inspector, which has `bash` and files items. */
+export const isFenced = (ctx: any) => isWorker(ctx) || (ctx?.agent?.kind === "sub" && ctx?.agent?.name === "factory-inspector");
 
 export default function (pi: any) {
   pi.on("tool_call", async (event: any, ctx: any) => {
     try {
-      if (!isWorker(ctx)) return;
+      if (!isFenced(ctx)) return;
       const command = commandOf(event);
-      beat(ctx.agent.id, "tool", command);
+      if (isWorker(ctx)) beat(ctx.agent.id, "tool", command);
       const reason = blockReason(command);
       if (reason) return { block: true, reason };
     } catch { return; }
