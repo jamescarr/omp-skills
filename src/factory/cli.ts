@@ -8,7 +8,7 @@ import { gcCommand } from "./gc.ts";
 import { itemCommand } from "./items.ts";
 import { mainHealthCommand, prLandCommand } from "./land.ts";
 import { notifyCommand } from "./notify.ts";
-import { planLintCommand, planStateCommand } from "./plan.ts";
+import { planLintCommand, planPickCommand, planStateCommand } from "./plan.ts";
 import { planImportCommand } from "./plan-import.ts";
 import { riskCommand } from "./risk.ts";
 import { scorecardCommand } from "./scorecard.ts";
@@ -19,6 +19,7 @@ const COMMANDS: Record<string, Command> = {
   "plan-state": planStateCommand,
   "plan-import": planImportCommand,
   item: itemCommand,
+  "plan-pick": planPickCommand,
   "pr-land": prLandCommand,
   "main-health": mainHealthCommand,
   fuel: fuelCommand,

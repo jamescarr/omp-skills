@@ -17,7 +17,7 @@ interface UsageLimit {
   amount?: { usedFraction?: unknown };
 }
 
-const DEFAULT_STOP_PCT = 90;
+const DEFAULT_STOP_PCT = 98;
 
 function limitsOf(usageJson: unknown): UsageLimit[] {
   const reports = (usageJson as { reports?: unknown } | null)?.reports;

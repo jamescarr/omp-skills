@@ -308,7 +308,9 @@ async function checkMainHealth(ctx: Ctx, roots: string[]): Promise<Row[]> {
     try {
       const repo = await ghRepo(ctx, dir);
       const health = await mainHealth(ctx, repo);
-      if (health.verdict === "red") {
+      if (health.verdict === "no-fuel") {
+        rows.push(fail(`${repo.nameWithOwner}: ${health.line}`, "GitHub Actions is not starting jobs: pay or raise the spending limit at https://github.com/settings/billing"));
+      } else if (health.verdict === "red") {
         const fix = health.url === undefined ? `gh run list --branch ${repo.base} --limit 5` : `open ${health.url}`;
         rows.push(fail(`${repo.nameWithOwner}: ${health.line}`, fix));
       } else {
@@ -752,22 +754,25 @@ async function checkClaims(ctx: Ctx, roots: string[]): Promise<Row[]> {
 /**
  * Delivery is the factory's only channel to the owner: a brief, alert or plan-loop table that
  * is logged but not delivered looks exactly like one nobody acted on. The newest `notify.log`
- * row decides; an empty log with a webhook is fine.
+ * row decides. Without a webhook, notifications go to the `Factory inbox` GitHub issue, which
+ * GitHub never pushes to its own author: that is a place to look, so it stays a warning.
  */
 export function notifyVerdict(hasWebhook: boolean, lastRow: string | undefined): Row {
-  if (!hasWebhook) {
-    return fail(
-      "no Slack webhook: every notification is logged and nobody receives it",
-      "write the webhook URL to ~/.config/factory/slack-webhook-url (or set FACTORY_SLACK_WEBHOOK_URL)",
-    );
+  const webhookFix = "write a webhook URL to ~/.config/factory/slack-webhook-url (or set FACTORY_SLACK_WEBHOOK_URL)";
+  if (lastRow === undefined) {
+    return hasWebhook ? ok("Slack webhook; nothing sent yet") : warn("no Slack webhook: notifications go to the GitHub inbox issue only", webhookFix);
   }
-  if (lastRow === undefined) return ok("webhook configured; nothing sent yet");
-  const row = parseJson<{ ts?: string; title?: string; delivered?: boolean }>(lastRow);
+  const row = parseJson<{ ts?: string; title?: string; delivered?: boolean; via?: string }>(lastRow);
   if (row === undefined) return warn("notify.log: newest row is not JSON", "inspect ~/.local/state/factory/notify.log");
-  if (row.delivered === true) return ok(`last notification delivered (${row.title ?? "untitled"})`);
+  if (row.delivered === true && row.via === "github") {
+    return warn(`last notification reached the GitHub inbox issue only, no push to the owner (${row.title ?? "untitled"})`, webhookFix);
+  }
+  if (row.delivered === true) return ok(`last notification delivered via ${row.via ?? "slack"} (${row.title ?? "untitled"})`);
   return fail(
     `last notification not delivered: ${row.title ?? "untitled"} at ${row.ts ?? "?"}`,
-    'factory notify info "doctor test" and check the webhook',
+    hasWebhook
+      ? 'factory notify info "doctor test" and check the webhook'
+      : 'factory notify info "doctor test" and read its reason; gh auth status; or write a webhook URL to ~/.config/factory/slack-webhook-url',
   );
 }
 
@@ -778,19 +783,104 @@ async function checkNotify(ctx: Ctx): Promise<Row[]> {
   return [notifyVerdict(hasWebhook, last)];
 }
 
+/** One missed daily brief; the automation runs at 07:30, so 36 h means yesterday's run wrote nothing. */
+const BRIEF_STALE_MS = 36 * 3_600_000;
+
+/**
+ * The chief of staff is a scheduled run that writes one `Factory brief <date>` row a day. The
+ * `notify` check reads delivery of the newest row of any kind, so a brief that was never written
+ * is invisible to it: 2026-11-29 to 12-06 the automation ran eight times on a model with no
+ * balance, Orca marked every run `completed`, and no row appeared. Existence is the check here.
+ */
+export function briefVerdict(rows: string[], nowMs: number): Row {
+  const fix =
+    "orca automations list, then orca automations runs --id <Factory brief>; a run marked completed whose session holds only the prompt means the model never answered: orca automations edit <id> --extra-agent-args='--model anthropic/claude-sonnet-5-5'";
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = parseJson<{ ts?: string; title?: string }>(rows[i] ?? "");
+    if (row?.title === undefined || !row.title.startsWith("Factory brief")) continue;
+    const at = row.ts === undefined ? Number.NaN : Date.parse(row.ts);
+    if (Number.isNaN(at)) return warn(`${row.title} has no readable ts in notify.log`, "inspect ~/.local/state/factory/notify.log");
+    const age = nowMs - at;
+    if (age <= BRIEF_STALE_MS) return ok(`${row.title} written ${Math.round(age / 3_600_000)}h ago`);
+    return fail(`last brief is ${row.title}, ${Math.floor(age / 86_400_000)}d ago; the chief of staff is not writing`, fix);
+  }
+  return fail("no Factory brief row in notify.log; the chief of staff has never written", fix);
+}
+
+async function checkBrief(ctx: Ctx): Promise<Row[]> {
+  const log = join(ctx.paths.state, "notify.log");
+  const rows = existsSync(log) ? readFileSync(log, "utf8").split("\n") : [];
+  return [briefVerdict(rows, ctx.now())];
+}
+
+export interface SyncFacts {
+  /** The checkout `~/.local/bin/factory` runs from. */
+  root: string;
+  head: string;
+  /** Contents of STATE/last-sync; undefined when the file is missing. */
+  synced: string | undefined;
+  /** `origin/main` as the remote reports it; undefined when it could not be read. */
+  published: string | undefined;
+  /** Whether `published` is HEAD or an ancestor of it. */
+  publishedContained: boolean;
+}
+
+/**
+ * Installed agent files must come from the published factory: a checkout left on an old or merged
+ * branch installs stale rules even when last-sync matches its HEAD.
+ */
+export function syncVerdict(facts: SyncFacts): Row {
+  const { root, head } = facts;
+  if (facts.synced === undefined) {
+    return warn("no last-sync record; installed agent files may be stale", `cd ${root} && bun run sync`);
+  }
+  if (facts.synced !== head) {
+    const from = facts.synced.slice(0, 8) || "nothing";
+    return warn(`agent files are from ${from}, repository is at ${head.slice(0, 8)}`, `cd ${root} && bun run sync`);
+  }
+  if (facts.published !== undefined && !facts.publishedContained) {
+    return warn(
+      `checkout ${head.slice(0, 8)} is behind origin/main ${facts.published.slice(0, 8)}: installed factory is stale`,
+      `cd ${root} && git switch main && git pull --ff-only origin main && git branch --set-upstream-to=origin/main main && bun install && bun run sync`,
+    );
+  }
+  return ok(`agent files match ${head.slice(0, 8)}${facts.published === undefined ? " (origin/main unreadable)" : ""}`);
+}
+
 async function checkSync(ctx: Ctx): Promise<Row[]> {
   const root = join(import.meta.dir, "..", "..");
   const head = await ctx.exec("git", ["-C", root, "rev-parse", "HEAD"]);
   if (head.code !== 0) return [warn(`cannot read the checkout at ${root}`, `git -C ${root} rev-parse HEAD`)];
   const sha = head.stdout.trim();
   const file = join(ctx.paths.state, "last-sync");
-  if (!existsSync(file)) return [warn(`no ${file}; installed agent files may be stale`, `cd ${root} && bun run sync`)];
-  const synced = readFileSync(file, "utf8").trim();
-  if (synced !== sha) {
-    const from = synced.slice(0, 8) || "nothing";
-    return [warn(`agent files are from ${from}, repository is at ${sha.slice(0, 8)}`, `cd ${root} && bun run sync`)];
-  }
-  return [ok(`agent files match ${sha.slice(0, 8)}`)];
+  const synced = existsSync(file) ? readFileSync(file, "utf8").trim() : undefined;
+  const remote = await ctx.exec("git", ["-C", root, "ls-remote", "origin", "refs/heads/main"], { timeoutMs: 15_000 });
+  const published = remote.code === 0 ? remote.stdout.trim().split(/\s+/)[0] || undefined : undefined;
+  const publishedContained =
+    published === undefined ||
+    published === sha ||
+    (await ctx.exec("git", ["-C", root, "merge-base", "--is-ancestor", published, sha])).code === 0;
+  return [syncVerdict({ root, head: sha, synced, published, publishedContained })];
+}
+
+/**
+ * A plan-worker runs at task depth 1 and dispatches its reviewer as a task, so the recursion cap must allow
+ * depth 2. At 0 or 1 the worker has no `task` tool and every PR lands on self-review alone.
+ */
+export function reviewDepthVerdict(raw: string | undefined): Row {
+  const text = raw?.trim() ?? "";
+  if (!/^-?\d+$/.test(text)) return warn("cannot read task.maxRecursionDepth", "omp config get task.maxRecursionDepth");
+  const n = Number(text);
+  if (n < 0 || n >= 2) return ok(`task.maxRecursionDepth ${n}`);
+  return fail(
+    `task.maxRecursionDepth is ${n}: plan-workers cannot dispatch their reviewer`,
+    "omp config set task.maxRecursionDepth 2",
+  );
+}
+
+async function checkReviewDepth(ctx: Ctx): Promise<Row[]> {
+  const r = await ctx.exec("omp", ["config", "get", "task.maxRecursionDepth"], { timeoutMs: 15_000 });
+  return [reviewDepthVerdict(r.code === 0 ? r.stdout : undefined)];
 }
 
 const CHECKS: Array<{ id: string; run: (ctx: Ctx, roots: string[]) => Promise<Row[]> }> = [
@@ -806,7 +896,9 @@ const CHECKS: Array<{ id: string; run: (ctx: Ctx, roots: string[]) => Promise<Ro
   { id: "fences", run: (ctx) => checkFences(ctx) },
   { id: "claims", run: checkClaims },
   { id: "notify", run: (ctx) => checkNotify(ctx) },
+  { id: "brief", run: (ctx) => checkBrief(ctx) },
   { id: "sync", run: (ctx) => checkSync(ctx) },
+  { id: "review-depth", run: (ctx) => checkReviewDepth(ctx) },
 ];
 
 /** Every check id `--only` accepts, in report order. */

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Ctx, defaultCtx, pathsFor } from "./ctx.ts";
@@ -10,8 +10,10 @@ import {
   bulletStates,
   lintPlan,
   parsePlan,
+  type PlanPickReport,
   type PlanStateReport,
   planLintCommand,
+  planPickCommand,
   planStateCommand,
   worktreePath,
 } from "./plan.ts";
@@ -78,6 +80,26 @@ describe("parsePlan", () => {
 
   test("finds no bullets where none exist", () => {
     expect(parsePlan("# Plan\n\nprose\n- [ ]no space\n")).toEqual([]);
+  });
+
+  test("reads the lite tag next to an after tag and leaves the tag in the text", () => {
+    const [a, b] = parsePlan("- [ ] **a — x** [lite] (after: 1)\n- [ ] **b — y**\n");
+    expect([a?.lite, a?.after, a?.text]).toEqual([true, [1], "**a — x** [lite]"]);
+    expect([b?.lite, b?.after]).toEqual([false, []]);
+  });
+});
+
+describe("plan-worker-lite", () => {
+  const dir = join(import.meta.dir, "../../.rulesync/subagents");
+  const body = async (name: string): Promise<string> => {
+    const lines = (await readFile(join(dir, name), "utf8")).split("\n");
+    return lines.slice(lines.indexOf("---", 1) + 1).join("\n");
+  };
+
+  test("shares the plan-worker procedure byte for byte", async () => {
+    const worker = await body("plan-worker.md");
+    expect(worker.length).toBeGreaterThan(0);
+    expect(await body("plan-worker-lite.md")).toBe(worker);
   });
 });
 
@@ -284,5 +306,111 @@ describe("naming", () => {
     expect(bulletBranch("docs/plans/drawdown-v1.md", 3)).toBe("plan/drawdown-v1-b3");
     expect(worktreePath("/Users/x/ankusa", 2)).toBe("/Users/x/ankusa.plan-loop/b2");
     expect(worktreePath("/Users/x/trailing/", 1)).toBe("/Users/x/trailing.plan-loop/b1");
+  });
+});
+
+describe("planPickCommand", () => {
+  const openPlan = ["- [x] add a.txt", "- [ ] add b.txt", "  *Done when:* `cat b.txt`", ""].join("\n");
+  const donePlan = ["- [x] add a.txt", "- [x] add b.txt", ""].join("\n");
+  const unlintable = ["- [ ] no done-when line here", ""].join("\n");
+
+  async function fixture(
+    files: Record<string, { content: string; added: string; at?: number }>,
+  ): Promise<{ root: string; ctx: Ctx }> {
+    const root = await tempDir();
+    const rules: Record<string, Rule> = {
+      [`git -C ${root} rev-parse --show-toplevel`]: { stdout: `${root}\n` },
+      "gh repo view --json nameWithOwner,defaultBranchRef,isPrivate": ghRepoRule,
+      [`git -C ${root} fetch origin`]: {},
+      [`git -C ${root} grep -l -E ^[[:space:]]*[-*] \\[[ xX]\\]  origin/main -- *.md`]: {
+        code: Object.keys(files).length === 0 ? 1 : 0,
+        stdout: Object.keys(files)
+          .map((path) => `origin/main:${path}\n`)
+          .join(""),
+      },
+    };
+    for (const [path, file] of Object.entries(files)) {
+      rules[`git -C ${root} show origin/main:${path}`] = { stdout: file.content };
+      rules[`git -C ${root} log -1 --diff-filter=A --format=%ct %cs origin/main -- ${path}`] = {
+        stdout: `${file.at ?? Date.parse(file.added) / 1000} ${file.added}\n`,
+      };
+    }
+    return { root, ctx: fakeCtx(root, rules) };
+  }
+
+  test("picks the newest-added lint-clean plan with unchecked bullets and lists the other open ones", async () => {
+    const { root, ctx } = await fixture({
+      "docs/plans/old.md": { content: openPlan, added: "2026-12-01" },
+      "docs/plans/new.md": { content: openPlan, added: "2026-12-13" },
+      "docs/plans/finished.md": { content: donePlan, added: "2026-12-12" },
+      "README.md": { content: unlintable, added: "2026-12-13" },
+    });
+    const outcome = await planPickCommand(["--repo", root], ctx);
+    expect(outcome.code).toBe(0);
+    expect(outcome.lines).toEqual([
+      "PLAN: docs/plans/new.md 1/2 done (added 2026-12-13)",
+      "  also open: docs/plans/old.md 1/2 done (added 2026-12-01)",
+    ]);
+    const report = outcome.json as PlanPickReport;
+    expect(report.pick?.plan).toBe("docs/plans/new.md");
+    expect(report.candidates.map((c) => c.plan)).toEqual([
+      "README.md",
+      "docs/plans/new.md",
+      "docs/plans/finished.md",
+      "docs/plans/old.md",
+    ]);
+    expect(report.candidates[0]?.errors).toEqual([
+      'LINT: error E3 bullet 1: no *Done when:* line in the bullet and no "### <n>. " heading for it',
+    ]);
+  });
+
+  test("exits 3 and names what it skipped when no plan is open", async () => {
+    const { root, ctx } = await fixture({
+      "docs/plans/finished.md": { content: donePlan, added: "2026-12-12" },
+      "README.md": { content: unlintable, added: "2026-12-13" },
+    });
+    const outcome = await planPickCommand(["--repo", root], ctx);
+    expect(outcome.code).toBe(3);
+    expect(outcome.lines).toEqual([
+      "PLAN: none (no lint-clean plan with unchecked bullets on origin/main)",
+      '  skipped: README.md 0/1 done (added 2026-12-13, lint: LINT: error E3 bullet 1: no *Done when:* line in the bullet and no "### <n>. " heading for it)',
+      "  skipped: docs/plans/finished.md 2/2 done (added 2026-12-12)",
+    ]);
+    expect((outcome.json as PlanPickReport).pick).toBeNull();
+  });
+
+  test("exits 3 when the branch has no checklist at all", async () => {
+    const { root, ctx } = await fixture({});
+    const outcome = await planPickCommand(["--repo", root], ctx);
+    expect(outcome.code).toBe(3);
+    expect(outcome.lines).toEqual(["PLAN: none (no lint-clean plan with unchecked bullets on origin/main)"]);
+  });
+});
+
+describe("planPickCommand same-day plans", () => {
+  test("two plans added on one day: the later commit wins, not the alphabetically first path", async () => {
+    const root = await tempDir();
+    const openPlan = ["- [ ] add b.txt", "  *Done when:* `cat b.txt`", ""].join("\n");
+    const files: Record<string, number> = { "docs/plans/a-first.md": 1765560000, "docs/plans/z-later.md": 1765570000 };
+    const rules: Record<string, Rule> = {
+      [`git -C ${root} rev-parse --show-toplevel`]: { stdout: `${root}\n` },
+      "gh repo view --json nameWithOwner,defaultBranchRef,isPrivate": ghRepoRule,
+      [`git -C ${root} fetch origin`]: {},
+      [`git -C ${root} grep -l -E ^[[:space:]]*[-*] \\[[ xX]\\]  origin/main -- *.md`]: {
+        stdout: Object.keys(files)
+          .map((path) => `origin/main:${path}\n`)
+          .join(""),
+      },
+    };
+    for (const [path, at] of Object.entries(files)) {
+      rules[`git -C ${root} show origin/main:${path}`] = { stdout: openPlan };
+      rules[`git -C ${root} log -1 --diff-filter=A --format=%ct %cs origin/main -- ${path}`] = { stdout: `${at} 2026-12-12\n` };
+    }
+    const outcome = await planPickCommand(["--repo", root], fakeCtx(root, rules));
+    expect(outcome.lines).toEqual([
+      "PLAN: docs/plans/z-later.md 0/1 done (added 2026-12-12)",
+      "  also open: docs/plans/a-first.md 0/1 done (added 2026-12-12)",
+    ]);
+    expect((outcome.json as PlanPickReport).pick?.addedAt).toBe(1765570000);
   });
 });

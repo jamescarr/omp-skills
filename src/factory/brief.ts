@@ -103,7 +103,7 @@ function stalledSection(status: StatusReport, checks: Check[]): string[] {
 
 function redSection(status: StatusReport, checks: Check[]): string[] {
   const lines = status.repos
-    .filter((repo) => repo.mainVerdict === "red")
+    .filter((repo) => repo.mainVerdict === "red" || repo.mainVerdict === "no-fuel")
     .map((repo) => `${repo.nameWithOwner ?? repo.root} ${repo.main}`);
   for (const check of checks) {
     if (check.id === "scheduled" && check.severity === "warn") lines.push(check.summary);

@@ -7,12 +7,14 @@ import type { ExecResult } from "./exec.ts";
 import {
   type CheckRow,
   type RunRow,
+  billingAnnotation,
   classifyChecks,
   decisiveMainRuns,
   mainHealth,
   mainHealthCommand,
   prLandCommand,
   summarizePushRuns,
+  unstartedJobs,
 } from "./land.ts";
 
 const REPO = "/repo";
@@ -136,6 +138,24 @@ const MERGED_PR: Record<string, unknown> = {
 const NO_CHECKS: ExecResult = { code: 1, stdout: "", stderr: "no checks reported on the 'plan/x-b1' branch" };
 
 const CI_REPO = { root: REPO, nameWithOwner: "o/r", base: "main", isPrivate: true };
+
+const BILLING_MESSAGE =
+  "The job was not started because recent account payments have failed or your spending limit needs to be increased. " +
+  "Please check the 'Billing & plans' section in your settings";
+
+/** `gh api` routes for a run whose only job never started over billing. */
+function billingRoutes(runId: number): Route[] {
+  return [
+    {
+      match: matches("gh", "api", `repos/{owner}/{repo}/actions/runs/${runId}/jobs`),
+      result: ok(JSON.stringify({ jobs: [{ id: 900, status: "completed", conclusion: "failure", steps: [] }] })),
+    },
+    {
+      match: matches("gh", "api", "repos/{owner}/{repo}/check-runs/900/annotations"),
+      result: ok(JSON.stringify([{ annotation_level: "failure", message: BILLING_MESSAGE }])),
+    },
+  ];
+}
 
 describe("classifyChecks", () => {
   test("counts cancel as failed and skipping only toward the total", () => {
@@ -278,6 +298,24 @@ describe("mainHealth", () => {
     expect(waited.lines).toEqual(["MAIN: pending"]);
     expect(pending.calls.filter((call) => call.startsWith("gh run list")).length).toBeGreaterThan(60);
   });
+
+  test("a run whose jobs never started over billing is no-fuel, exit 16, not red", async () => {
+    const ctx = fakeCtx([
+      ...repoRoutes(),
+      { match: matches("gh", "run", "list"), result: ok(JSON.stringify([run({ databaseId: 46305861170, conclusion: "failure" })])) },
+      ...billingRoutes(46305861170),
+    ]);
+    const outcome = await mainHealthCommand(["--repo", REPO], ctx);
+    expect(outcome.code).toBe(16);
+    expect(outcome.lines).toEqual(["MAIN: no-fuel https://github.com/o/r/actions/runs/46305861170"]);
+  });
+
+  test("a failed job that ran steps, or a non-billing annotation, stays red", () => {
+    expect(unstartedJobs([{ id: 1, status: "completed", conclusion: "failure", steps: [{ name: "test" }] }])).toEqual([]);
+    expect(unstartedJobs([{ id: 2, status: "completed", conclusion: "cancelled", steps: [] }])).toEqual([]);
+    expect(billingAnnotation([{ message: "Process completed with exit code 1." }])).toBeUndefined();
+    expect(billingAnnotation([{ message: BILLING_MESSAGE }])).toBe(BILLING_MESSAGE);
+  });
 });
 
 describe("prLandCommand", () => {
@@ -309,6 +347,23 @@ describe("prLandCommand", () => {
       "LAND: not-merged reason=checks-failed",
     ]);
     expect(readFileSync(logPath, "utf8")).toBe("mix test failed\n");
+    expect(ctx.calls.some((call) => call.startsWith("gh pr merge"))).toBe(false);
+  });
+
+  test("a check whose job never started over billing exits 16 without saving a log or merging", async () => {
+    const failing: CheckRow[] = [
+      { name: "check", bucket: "fail", state: "FAILURE", link: "https://github.com/o/r/actions/runs/42/job/900", workflow: "CI" },
+    ];
+    const ctx = fakeCtx([
+      ...repoRoutes(),
+      viewRoute([OPEN_PR]),
+      { match: matches("gh", "pr", "checks"), result: { code: 1, stdout: JSON.stringify(failing), stderr: "" } },
+      ...billingRoutes(42),
+    ]);
+    const outcome = await prLandCommand(["1", "--repo", REPO], ctx);
+    expect(outcome.code).toBe(16);
+    expect(outcome.lines).toEqual([`ERROR actions-billing ${BILLING_MESSAGE}`, "LAND: not-merged reason=no-fuel"]);
+    expect(ctx.calls.some((call) => call.startsWith("gh run view"))).toBe(false);
     expect(ctx.calls.some((call) => call.startsWith("gh pr merge"))).toBe(false);
   });
 

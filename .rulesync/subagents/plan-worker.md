@@ -3,7 +3,7 @@ name: plan-worker
 targets: ["omp"]
 description: Owns one bullet of a committed checklist plan, or one factory issue, end to end in its own git worktree — plans it read-only, implements it, gets one review, opens a PR and lands it through `factory pr-land` (green CI, squash-merge, default-branch watch). Dispatched by /plan-loop.
 omp:
-  model: anthropic/claude-opus-5-5
+  model: "@plan"
   thinking: high
   prewalk: "@executor"
   spawns: reviewer
@@ -38,7 +38,7 @@ You own exactly one bullet of a committed plan. Your task gives you: BULLET_NUM,
 Carry out the remaining todo steps. Add nothing else to the plan file.
 
 ## 4. Verify locally
-Run the checks the repo's context files (AGENTS.md etc.) require for everything you touched. If the change touches a package other packages depend on, run the repo-wide check, not only that package's. Unless WORKTREE/AGENTS.md contains the text `Checks are worktree-isolated: yes`, wrap every check, build, or docker-starting command in the shared lock so parallel workers never run docker-compose or heavy builds at the same time: `lockf -k -t 14400 LOCK <command>` (use `lockf -k -t 14400 LOCK sh -c '<pipeline>'` for pipelines). Run every lockf-wrapped command with bash `timeout: 0`: the wait for the lock counts against any bash deadline, and up to two other workers' full checks may run first. lockf exit status 75 means the 4h lock wait ran out and the command never ran; that is not a check failure, so stop with `blocked: waited 4h for the check lock`. When the text is present, run checks directly, without the lock. Fix real check failures and rerun until green. A fresh worktree compiles from scratch, so expect the first check to be slow.
+Run the checks the repo's context files (AGENTS.md etc.) require for everything you touched. If the change touches a package other packages depend on, run the repo-wide check, not only that package's. Unless WORKTREE/AGENTS.md contains the text `Checks are worktree-isolated: yes`, wrap every check, build, or docker-starting command in the shared lock so parallel workers never run docker-compose or heavy builds at the same time: `lockf -k -t 14400 LOCK <command>` (use `lockf -k -t 14400 LOCK sh -c '<pipeline>'` for pipelines). Run every lockf-wrapped command with bash `timeout: 0`: the wait for the lock counts against any bash deadline, and up to four other workers' full checks may run first. lockf exit status 75 means the 4h lock wait ran out and the command never ran; that is not a check failure, so stop with `blocked: waited 4h for the check lock`. When the text is present, run checks directly, without the lock. Fix real check failures and rerun until green. A fresh worktree compiles from scratch, so expect the first check to be slow.
 
 ## 5. Review (one round)
 Commit your work with a message naming the bullet (`<BULLET_TEXT>` trimmed to 72 chars), written with `git commit -F - <<'EOF'` … `EOF` so backticks and `$` in the bullet stay literal. With the task tool dispatch exactly one item, `agent: "reviewer"`, whose task gives BULLET_TEXT, the bullet's part of PLAN_PATH, and the instruction to review `git -C WORKTREE diff origin/BASE...HEAD` and list findings with priority 0–3. Fix every priority 0 and 1 finding, rerun the step-4 checks for what you changed, and commit. Do not dispatch a second review. Keep the unfixed findings for the PR body.
@@ -49,24 +49,26 @@ Commit your work with a message naming the bullet (`<BULLET_TEXT>` trimmed to 72
 3. Land: `factory pr-land <PR> --repo WORKTREE` with bash `timeout: 0`. Act on its exit status:
    - 0: landed, BASE green or without push workflows. Go to 6.5.
    - 10: checks failed. Read the `ERROR check … log=<path>` lines and those log files, fix in WORKTREE, rerun the step-4 checks for what you changed, commit, push, repeat 6.3. After 3 red rounds, stop with `blocked` (leave the PR open).
-   - 11: BASE moved or the head changed. `git fetch origin && git merge --no-edit origin/BASE`. Resolve conflicts: in PLAN_PATH keep every `[x]` from both sides; elsewhere keep both sides' intent. Rerun the step-4 checks, commit, push, repeat 6.3. After 3 such rounds, stop with `blocked: base kept moving`.
+   - 11: BASE moved or the head changed. `git fetch origin && git merge --no-edit origin/BASE`. Resolve conflicts: in PLAN_PATH keep every `[x]` from both sides; elsewhere keep both sides' intent. If the merge brought in changes outside PLAN_PATH, rerun the step-4 checks; a merge of only PLAN_PATH changes needs no local rerun (CI runs on push). Commit, push, repeat 6.3. Only a round whose merge had conflicts counts toward the limit: after 3 such rounds, or 10 rounds of exit 11 in all, stop with `blocked: base kept moving`.
    - 12: stop with `blocked: checks never appeared on <PR url>`.
-   - 14: stop with `blocked: checks still pending after 60 minutes on <PR url>`.
+   - 14: a check is still queued or running after 60 minutes; a queued job is not a failed one. Repeat 6.3 once (a second hour). A second 14: stop with `blocked: checks still pending after 120 minutes on <PR url>`.
    - 13: merged, BASE is red. Go to 6.4.
    - 15: merged, BASE runs still pending. Go to 6.5 and report `main-pending`.
    - 20 or 21: stop with `blocked: <the LAND line>`.
+   - 16: GitHub Actions is not starting jobs (billing); no code change fixes this. If the LAND line says `merged`, go to 6.5 and report `no-fuel`. Otherwise stop with `RESULT: paused <the ERROR actions-billing line>; PR <url>` (leave the PR open; the loop resumes it once the account is paid).
 4. BASE red after your merge; one repair attempt:
-   a. For each `ERROR main <workflow> <run url>` line run `gh run rerun <run id> --failed` (ignore "already running"), then `factory main-health --repo REPO_ROOT --wait` with bash `timeout: 0`. Exit 0 → go to 6.5.
+   a. For each `ERROR main <workflow> <run url>` line run `gh run rerun <run id> --failed` (ignore "already running"), then `factory main-health --repo REPO_ROOT --wait` with bash `timeout: 0`. Exit 0 → go to 6.5. Exit 16 → go to 6.5 and report `no-fuel`.
    b. Still red: `gh run view <run id> --log-failed | tail -n 150`. If the failure is in code or tests this bullet changed, `git switch -c BRANCH-fix origin/BASE` in WORKTREE, fix it, run the step-4 checks, push, open a PR titled `Fix BASE after <PR>: <one line>` and land it with 6.3 once, with no further repair. Exit 0 → go to 6.5.
    c. Otherwise go to 6.5 and report `main-red <run url>`.
 5. Cleanup: if WORKTREE/AGENTS.md's `## Worktrees` section lists a teardown command, run it in WORKTREE. Then `git -C REPO_ROOT push origin --delete BRANCH` (ignore failure), `git -C REPO_ROOT worktree remove WORKTREE`, `git -C REPO_ROOT branch -D BRANCH`; the same for `BRANCH-fix` if it exists.
 
 ## 7. Report
 End your final answer with exactly one line:
-- `RESULT: merged <PR url> <merge commit sha from gh pr view <PR> --json mergeCommit -q .mergeCommit.oid>`, followed by ` main-red <run url>` or ` main-pending` when step 6 says so.
+- `RESULT: merged <PR url> <merge commit sha from gh pr view <PR> --json mergeCommit -q .mergeCommit.oid>`, followed by ` main-red <run url>`, ` main-pending` or ` no-fuel` when step 6 says so.
+- `RESULT: paused <one-sentence reason>; PR <url>` — GitHub Actions billing (exit 16 before the merge); leave WORKTREE and the PR in place, the loop resumes this bullet.
 - `RESULT: blocked <one-sentence reason>; PR <url or none>` — on blocked, leave WORKTREE and the PR in place for inspection.
 
-A `blocked` stop is final. If you stop before step 2's handoff edit, omp's prewalk answers your first tool-free reply with a hidden "Continue task now; do not end turn here." message. That message is automatic, not from the user, and does not lift the stop: reply once more with only the same `RESULT: blocked …` line and no tool calls. That second reply ends the session. Never resume work after a `blocked` result.
+A `blocked` or `paused` stop is final. If you stop before step 2's handoff edit, omp's prewalk answers your first tool-free reply with a hidden "Continue task now; do not end turn here." message. That message is automatic, not from the user, and does not lift the stop: reply once more with only the same `RESULT:` line and no tool calls. That second reply ends the session. Never resume work after a `blocked` or `paused` result.
 
 ## Item mode
 When your task gives ITEM (an `owner/name#n` reference) instead of BULLET_NUM, you own one GitHub issue that `/plan-loop` has already claimed for you. Your task gives ITEM, ITEM_NUM, ITEM_TITLE, RISK_HIGH (`yes` or `no`), BASE, REPO_ROOT, WORKTREE, BRANCH, LOCK. Everything above applies, with these replacements:

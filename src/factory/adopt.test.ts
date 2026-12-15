@@ -31,6 +31,7 @@ async function fixture(
     agents?: string | false;
     mise?: string | false;
     labels?: string[];
+    worktree?: boolean;
   } = {},
 ): Promise<Fixture> {
   const home = await mkdtemp(join(tmpdir(), "factory-adopt-"));
@@ -48,6 +49,10 @@ async function fixture(
   const exec: Exec = async (cmd, args, execOpts) => {
     seen.push([cmd, ...args]);
     cwds.push(execOpts?.cwd);
+    if (cmd === "git" && args[2] === "rev-parse" && args[4] === "--git-common-dir") {
+      // A worktree's common dir is the main checkout's .git; a plain checkout's is its own.
+      return { code: 0, stdout: `${join(opts.worktree === true ? join(home, "proj") : (args[1] ?? ""), ".git")}\n`, stderr: "" };
+    }
     if (cmd === "git" && args[2] === "rev-parse") return { code: 0, stdout: `${args[1]}\n`, stderr: "" };
     if (cmd === "gh" && args[0] === "repo" && args[1] === "view") {
       const repo = { nameWithOwner: "me/app", defaultBranchRef: { name: "main" }, isPrivate: true };
@@ -108,6 +113,17 @@ describe("adoptCommand", () => {
     await adoptCommand(["proj"], ctx);
     const second = await adoptCommand(["proj"], ctx);
     expect(second.lines.at(-1)).toBe("ADOPT: already registered ~/proj");
+    expect(await reposIn(ctx)).toEqual(["~/proj"]);
+  });
+
+  test("adopting from a worktree registers the main checkout, once", async () => {
+    const { ctx, home } = await fixture({ worktree: true });
+    await mkdir(join(home, "workspaces", "proj", "feature"), { recursive: true });
+    const fromWorktree = await adoptCommand(["workspaces/proj/feature"], ctx);
+    expect(fromWorktree.lines.at(-1)).toBe("ADOPT: registered ~/proj");
+    expect(fromWorktree.lines).toContain("AGENTS.md worktrees: yes");
+    const again = await adoptCommand(["proj"], ctx);
+    expect(again.lines.at(-1)).toBe("ADOPT: already registered ~/proj");
     expect(await reposIn(ctx)).toEqual(["~/proj"]);
   });
 
