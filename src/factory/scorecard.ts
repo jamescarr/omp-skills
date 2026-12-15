@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   type Command,
@@ -14,6 +14,7 @@ import {
 } from "./ctx.ts";
 import { runDoctor } from "./doctor.ts";
 import { mainHealth } from "./land.ts";
+import { sessionFiles, textOf } from "./runs.ts";
 
 const DAY_MS = 86_400_000;
 const PLAN_LOOP_PREFIX = "Run the plan loop for the committed plan";
@@ -110,15 +111,6 @@ interface NotifyRow {
   ts?: string;
   level?: string;
   title?: string;
-}
-
-function textOf(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .map((block) => (typeof block?.text === "string" ? block.text : ""))
-    .filter((text) => text !== "")
-    .join("\n");
 }
 
 /** Parse one session transcript (JSONL) into the numbers the scorecard reports. */
@@ -230,34 +222,15 @@ export function summarizeNotifyLog(text: string, cutoff: number): { fuelStops: n
   return { fuelStops, alerts };
 }
 
-/** Top-level transcripts (`sessions/<project>/<session>.jsonl`) touched inside the window. */
+/** Top-level transcripts touched inside the window that are plan-loop sessions. */
 function planLoopStats(ctx: Ctx, cutoff: number): SessionStats[] {
-  const root = join(ctx.paths.agent, "sessions");
-  let projects: string[];
-  try {
-    projects = readdirSync(root);
-  } catch {
-    return [];
-  }
   const stats: SessionStats[] = [];
-  for (const project of projects) {
-    const dir = join(root, project);
-    let files: string[];
+  for (const path of sessionFiles(ctx, cutoff)) {
     try {
-      files = readdirSync(dir);
+      const parsed = parseSession(readFileSync(path, "utf8"));
+      if (parsed.isPlanLoop) stats.push(parsed);
     } catch {
       continue;
-    }
-    for (const file of files) {
-      if (!file.endsWith(".jsonl")) continue;
-      const path = join(dir, file);
-      try {
-        if (statSync(path).mtimeMs < cutoff) continue;
-        const parsed = parseSession(readFileSync(path, "utf8"));
-        if (parsed.isPlanLoop) stats.push(parsed);
-      } catch {
-        continue;
-      }
     }
   }
   return stats;

@@ -86,6 +86,32 @@ export function parsePlan(content: string): Bullet[] {
   return bullets;
 }
 
+/**
+ * The `## <n>. …` section of a plan (heading level 2–4): from that heading line to the next heading of
+ * the same or a higher level, ignoring `#` lines inside code fences. Plans put a bullet's long proof
+ * there; `""` when the plan has no such heading.
+ */
+export function acceptanceSection(content: string, n: number): string {
+  const opener = new RegExp(`^(#{2,4})\\s+${n}\\.\\s`);
+  const lines = content.split("\n");
+  let level = 0;
+  let fenced = false;
+  const section: string[] = [];
+  for (const line of lines) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    if (level === 0) {
+      const match = fenced ? null : opener.exec(line);
+      if (match === null) continue;
+      level = (match[1] ?? "").length;
+    } else if (!fenced) {
+      const heading = /^(#{1,6})\s/.exec(line);
+      if (heading !== null && (heading[1] ?? "").length <= level) break;
+    }
+    section.push(line);
+  }
+  return section.join("\n").trim();
+}
+
 function reaches(byN: Map<number, Bullet>, from: Bullet, target: number): boolean {
   const seen = new Set<number>();
   const stack = [...from.after];
