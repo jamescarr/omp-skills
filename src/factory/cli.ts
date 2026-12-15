@@ -10,6 +10,7 @@ import { notifyCommand } from "./notify.ts";
 import { planLintCommand, planStateCommand } from "./plan.ts";
 import { riskCommand } from "./risk.ts";
 import { scorecardCommand } from "./scorecard.ts";
+import { specCheckCommand } from "./spec.ts";
 import { statusCommand } from "./status.ts";
 
 const COMMANDS: Record<string, Command> = {
@@ -26,6 +27,7 @@ const COMMANDS: Record<string, Command> = {
   scorecard: scorecardCommand,
   brief: briefCommand,
   adopt: adoptCommand,
+  "spec-check": specCheckCommand,
 };
 
 const USAGE = `usage: factory <${Object.keys(COMMANDS).join("|")}> [--json] [args]`;
