@@ -11,7 +11,7 @@ Mechanical here, all in this repository and installed by `bun run sync`:
 | Piece | Where | Job |
 | --- | --- | --- |
 | `/plan-loop` | `.rulesync/commands/plan-loop.md` | Walks a committed checklist plan, five bullets in flight |
-| `plan-worker` | `.rulesync/subagents/plan-worker.md` | One bullet end to end: plan on Opus, build on Sonnet, one review, PR, land |
+| `plan-worker` | `.rulesync/subagents/plan-worker.md` | One bullet end to end: plan on the `plan` role (Fable), build on the `executor` role (Opus), one review, PR, land |
 | `plan-worker-lite` | `.rulesync/subagents/plan-worker-lite.md` | The same procedure and models for bullets tagged `[lite]`; a separate agent so the lane can get a cheaper apply model again |
 | `factory` CLI | `src/factory/` | Deterministic nodes: `plan-lint`, `plan-state`, `pr-land`, `main-health`, `fuel`, `notify`, `risk`, `status`, `doctor`, `gc`, `scorecard`, `brief`, `adopt` |
 | `factory-guard` | `omp/extensions/factory-guard.ts` | Blocks `gh pr merge` and force-push in plan-workers; writes heartbeats |
