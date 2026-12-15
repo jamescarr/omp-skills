@@ -66,6 +66,9 @@ bun run sync       # check, rulesync generate, install WATCHDOG.yml entry, Herme
 | `status` | Plan-loop worktrees, heartbeats and STALLED flags across registered repos |
 | `doctor`, `gc [--apply]` | Read-only health checks; garbage collection (dry run by default) |
 | `scorecard`, `brief` | Weekly numbers; the daily brief the chief of staff sends |
+| `score [--days n] [--limit n] [--scorer slug] [--run id] [--dry-run]` | A judge model grades a sample of recent plan-worker runs with the scorers in `factory/scorers/` (Open Factory Spec format). Rows go to `~/.local/state/factory/scores.jsonl`; `scorecard` shows them. Exit 30 when fuel is out |
+| `bench capture <suite> <pr> --slug <s>`, `bench run <suite>`, `bench report <suite>` | Benchmarks in `factory/benchmarks/<suite>/`: `capture` turns a merged plan PR into a task, `run` replays each task under each model setup in a clone with no GitHub remote, `report` compares the setups. On demand only: exit 30 at 50% fuel or more (`FACTORY_BENCH_START_PCT`) or when fuel cannot be read, 31 while a plan loop runs |
+| `spec-check [--dir <dir>]` | Validates `factory/` against the vendored Open Factory Spec schemas (`factory/schemas/`); exit 4 on problems. `bun run check` runs it |
 | `adopt <dir> [--apply]` | Register a repository in `~/.config/factory/repos.yml` and report what it lacks |
 
 Every subcommand takes `--json`. Tests: `bun test`.

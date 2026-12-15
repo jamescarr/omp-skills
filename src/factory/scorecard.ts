@@ -15,6 +15,7 @@ import {
 import { runDoctor } from "./doctor.ts";
 import { mainHealth } from "./land.ts";
 import { sessionFiles, textOf } from "./runs.ts";
+import { type ScoreSummary, scoresFile, summarizeScores } from "./score.ts";
 
 const DAY_MS = 86_400_000;
 const PLAN_LOOP_PREFIX = "Run the plan loop for the committed plan";
@@ -92,6 +93,8 @@ export interface Scorecard {
   since: string;
   repos: RepoScore[];
   global: GlobalScore;
+  /** Judge grades from `factory score` inside the window. */
+  scores: ScoreSummary;
 }
 
 interface PrRow {
@@ -347,6 +350,8 @@ export const scorecardCommand: Command = async (args, ctx) => {
   const sessions = planLoopStats(ctx, cutoff);
   const notifyLog = join(ctx.paths.state, "notify.log");
   const notify = summarizeNotifyLog(existsSync(notifyLog) ? readFileSync(notifyLog, "utf8") : "", cutoff);
+  const scoreLog = scoresFile(ctx);
+  const scores = summarizeScores(existsSync(scoreLog) ? readFileSync(scoreLog, "utf8") : "", cutoff);
   const drafts = await runJson<DraftRow[]>(ctx, "gh", [
     "search",
     "prs",
@@ -414,9 +419,23 @@ export const scorecardCommand: Command = async (args, ctx) => {
     `| worktrees | ${global.worktrees} |`,
     `| doctor fail / warn | ${global.doctorFail} / ${global.doctorWarn} |`,
   ];
+  if (scores.scorers.length > 0) {
+    lines.push(
+      "",
+      "| scorer | scored | pass | mean |",
+      "| --- | --- | --- | --- |",
+      ...scores.scorers.map(
+        (s) => `| ${cell(s.scorer)} | ${s.scored} | ${Math.round((s.passed / s.scored) * 100)}% | ${s.mean.toFixed(2)} |`,
+      ),
+    );
+    for (const low of scores.failing) {
+      const reason = low.reason.replace(/\s+/g, " ").trim();
+      lines.push(`low: ${low.pr ?? low.run} ${low.scorer} ${low.label}: ${reason.length > 160 ? `${reason.slice(0, 159)}…` : reason}`);
+    }
+  }
   for (const failure of failures) lines.push(cell(`unreadable ${failure}`));
   lines.push(`SCORECARD: ${days}d, ${repos.length} repos`);
 
-  const report: Scorecard = { days, since, repos, global };
+  const report: Scorecard = { days, since, repos, global, scores };
   return { code: 0, lines, json: report };
 };
