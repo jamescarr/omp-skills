@@ -1,6 +1,6 @@
 # Factory doctrine
 
-How this software factory is built and tended. Read before changing the loop, adding a fence, or adding a role. Baseline numbers are from 2026-11-19.
+How this software factory is built and tended. Read before changing the loop, adding a fence, or adding a role. Baseline numbers are from 2026-11-19. The next structure (a GitHub-issue queue, a dispatcher, an event-driven landing step and a few bots) and its phases are in [V2.md](V2.md).
 
 ## 1. Two layers
 
