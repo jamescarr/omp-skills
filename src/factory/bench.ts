@@ -35,15 +35,19 @@ const TRIAL_TIMEOUT_MS = 125 * 60_000;
 
 /** The first registered checkout whose GitHub repository is `ownerRepo`. */
 async function checkoutFor(ctx: Ctx, ownerRepo: string): Promise<string> {
+  const skipped: string[] = [];
   for (const dir of await registeredRepos(ctx)) {
     try {
       const repo = await ghRepo(ctx, dir);
       if (repo.nameWithOwner.toLowerCase() === ownerRepo.toLowerCase()) return repo.root;
     } catch (err) {
       if (!(err instanceof Fail)) throw err;
+      // A lapsed `gh` login fails every directory; saying only "not registered" would send the owner to `adopt`.
+      skipped.push(`${dir}: ${(err.message.split("\n")[0] ?? "").trim()}`);
     }
   }
-  throw new Fail(1, `${ownerRepo} is not registered; run factory adopt <dir>`);
+  const why = skipped.length === 0 ? "" : ` (could not read ${skipped.join("; ")})`;
+  throw new Fail(1, `${ownerRepo} is not registered${why}; run factory adopt <dir>`);
 }
 
 function benchmarksDir(ctx: Ctx, suite: string): string {
@@ -518,7 +522,9 @@ function report(ctx: Ctx, spec: SpecTree, suite: Suite, runId: string): Outcome 
     });
     lines.push(`| ${slug} | ${cells.join(" | ")} |`);
   }
-  const judgedCount = trials.filter((t) => t.correctness !== null).length;
+  // A stray trial of a task the suite no longer lists must not make the grid look more complete than it is.
+  const grid = new Set(suite.tasks.flatMap((t) => names.map((name) => `${t.slug}\n${name}`)));
+  const judgedCount = trials.filter((t) => t.correctness !== null && grid.has(`${t.task}\n${t.configuration}`)).length;
   lines.push(`BENCH: ${suite.slug} ${runId} ${judgedCount}/${suite.tasks.length * suite.configurations.length} trials`);
   return { code: 0, lines, json: { suite: suite.slug, runId, configurations: names, trials } };
 }

@@ -269,6 +269,16 @@ describe("scoreCommand", () => {
     expect(existsSync(f.scores)).toBe(false);
   });
 
+  test("--days is the age of the run, not of the transcript file that holds it", async () => {
+    // The loop transcript was written just now (a resumed session), but its run ended hours before `now`.
+    const f = fixture();
+    const outcome = await scoreCommand(["--days", "0", "--dry-run"], f.ctx);
+    expect(outcome.lines.at(-1)).toBe("SCORE: dry-run, 0 would score, 0 skipped");
+    await expect(scoreCommand(["--days", "0", "--run", `${UUID}/Bullet1Sort`], f.ctx)).rejects.toThrow(
+      "no such run in the last 0 days",
+    );
+  });
+
   test("a fuel stop before starting exits 30 and judges nothing", async () => {
     const f = fixture({ usedFraction: 0.99 });
     const outcome = await scoreCommand([], f.ctx);

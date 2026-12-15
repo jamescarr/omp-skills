@@ -100,6 +100,8 @@ interface Options {
   planText?: string;
   extraFiles?: Record<string, string>;
   noUsage?: boolean;
+  /** `gh repo view` fails, as it does when the login has lapsed. */
+  ghFails?: boolean;
 }
 
 interface World {
@@ -156,6 +158,7 @@ function world(opts: Options = {}): World {
       return ok("All done.\nRESULT: bench-done 0123abc\n");
     }
     if (cmd === "gh" && args[0] === "repo") {
+      if (opts.ghFails) return { code: 1, stdout: "", stderr: "HTTP 401: Requires authentication\nTry gh auth login" };
       return ok(JSON.stringify({ nameWithOwner: "jamescarr/truebook", defaultBranchRef: { name: "main" }, isPrivate: true }));
     }
     if (cmd === "gh" && args[0] === "pr" && args[1] === "view") {
@@ -254,6 +257,15 @@ describe("bench capture", () => {
     await expect(benchCommand(["capture", "routing", PR, "--slug", "y"], other.ctx)).rejects.toThrow(
       "jamescarr/truebook is not registered; run factory adopt <dir>",
     );
+  });
+
+  test("says why a registered checkout was skipped instead of only that the repository is not registered", async () => {
+    const w = world({ ghFails: true });
+    const err = await benchCommand(["capture", "routing", PR, "--slug", "z"], w.ctx).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toContain(`jamescarr/truebook is not registered (could not read ${w.root}: `);
+    expect((err as Error).message).toContain("HTTP 401: Requires authentication");
+    expect((err as Error).message).toEndWith("; run factory adopt <dir>");
   });
 });
 
@@ -498,6 +510,6 @@ describe("bench report", () => {
     const newest = await benchCommand(["report", "routing"], w.ctx);
     expect(newest.lines.at(-1)).toBe("BENCH: routing 20270101T000000Z 0/2 trials");
     const older = await benchCommand(["report", "routing", "--run", "20261215T100000Z"], w.ctx);
-    expect(older.lines.at(-1)).toBe("BENCH: routing 20261215T100000Z 2/2 trials");
+    expect(older.lines.at(-1)).toBe("BENCH: routing 20261215T100000Z 1/2 trials");
   });
 });
