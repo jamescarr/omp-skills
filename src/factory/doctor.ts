@@ -692,6 +692,36 @@ async function checkNotify(ctx: Ctx): Promise<Row[]> {
   return [notifyVerdict(hasWebhook, last)];
 }
 
+/** One missed daily brief; the automation runs at 07:30, so 36 h means yesterday's run wrote nothing. */
+const BRIEF_STALE_MS = 36 * 3_600_000;
+
+/**
+ * The chief of staff is a scheduled run that writes one `Factory brief <date>` row a day. The
+ * `notify` check reads delivery of the newest row of any kind, so a brief that was never written
+ * is invisible to it: 2026-11-29 to 12-06 the automation ran eight times on a model with no
+ * balance, Orca marked every run `completed`, and no row appeared. Existence is the check here.
+ */
+export function briefVerdict(rows: string[], nowMs: number): Row {
+  const fix =
+    "orca automations list, then orca automations runs --id <Factory brief>; a run marked completed whose session holds only the prompt means the model never answered: orca automations edit <id> --extra-agent-args='--model anthropic/claude-sonnet-5-5'";
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = parseJson<{ ts?: string; title?: string }>(rows[i] ?? "");
+    if (row?.title === undefined || !row.title.startsWith("Factory brief")) continue;
+    const at = row.ts === undefined ? Number.NaN : Date.parse(row.ts);
+    if (Number.isNaN(at)) return warn(`${row.title} has no readable ts in notify.log`, "inspect ~/.local/state/factory/notify.log");
+    const age = nowMs - at;
+    if (age <= BRIEF_STALE_MS) return ok(`${row.title} written ${Math.round(age / 3_600_000)}h ago`);
+    return fail(`last brief is ${row.title}, ${Math.floor(age / 86_400_000)}d ago; the chief of staff is not writing`, fix);
+  }
+  return fail("no Factory brief row in notify.log; the chief of staff has never written", fix);
+}
+
+async function checkBrief(ctx: Ctx): Promise<Row[]> {
+  const log = join(ctx.paths.state, "notify.log");
+  const rows = existsSync(log) ? readFileSync(log, "utf8").split("\n") : [];
+  return [briefVerdict(rows, ctx.now())];
+}
+
 export interface SyncFacts {
   /** The checkout `~/.local/bin/factory` runs from. */
   root: string;
@@ -774,6 +804,7 @@ const CHECKS: Array<{ id: string; run: (ctx: Ctx, roots: string[]) => Promise<Ro
   { id: "fuel", run: (ctx) => checkFuel(ctx) },
   { id: "fences", run: (ctx) => checkFences(ctx) },
   { id: "notify", run: (ctx) => checkNotify(ctx) },
+  { id: "brief", run: (ctx) => checkBrief(ctx) },
   { id: "sync", run: (ctx) => checkSync(ctx) },
   { id: "review-depth", run: (ctx) => checkReviewDepth(ctx) },
 ];

@@ -15,7 +15,7 @@ Mechanical here, all in this repository and installed by `bun run sync`:
 | `plan-worker-lite` | `.rulesync/subagents/plan-worker-lite.md` | The same procedure and models for bullets tagged `[lite]`; a separate agent so the lane can get a cheaper apply model again |
 | `factory` CLI | `src/factory/` | Deterministic nodes: `plan-lint`, `plan-state`, `pr-land`, `main-health`, `fuel`, `notify`, `risk`, `status`, `doctor`, `gc`, `scorecard`, `brief`, `adopt` |
 | `factory-guard` | `omp/extensions/factory-guard.ts` | Blocks `gh pr merge` and force-push in plan-workers; writes heartbeats |
-| `RULES.md` | `omp/RULES.md` | Git workflow and the low-risk lane for every session |
+| `RULES.md` | `omp/RULES.md` | Git workflow and the landing lane for every session |
 
 Rule: when a step is deterministic, it is a `factory` subcommand with an exit code, not a paragraph in a prompt. Agents obey mechanical constraints (governors, quotas, gates), not appeals to common sense. Cursor's version: "constraints are more effective than instructions". Stripe's Minions interleave deterministic nodes with agent nodes; so does the loop.
 
@@ -29,7 +29,7 @@ Speed moves the bottleneck downstream. Merged PRs per week (author:@me) went 16 
 | --- | --- | --- |
 | Fuel | One Claude Max 20x account; 7-day usage hit 100% twice in 30 days. 2026-11-07: a `429` with `retry-after` 11.4 h killed workers and orchestrator; cycle-54 work sat uncommitted for 12 days. | `factory fuel` stops the loop at 98% of any Claude window (`FACTORY_FUEL_STOP_PCT`), alerts, and prints the resume command. Workers that hit a limit pause instead of failing. Interrupted work is committed as a resume point. |
 | Validation | Santati rewrite plan 64: 37/37 bullets merged, then a smoke test found consumer boot, blank env and `.env` loading failures. Outcomes tracked the *Done when* lines. | `factory plan-lint` (E3) refuses bullets without *Done when*; the plan-authoring skill requires *Proof* and a demo bullet last; Tinderbox apps gate on a dev boot. |
-| Human queue | 5 open draft PRs (oldest 2026-10-11); "merge all open PRs" typed by hand. | Low-risk lane in `RULES.md`: deps/ci/tests/private docs PRs land after one review and green CI. The queue holds only taste decisions. |
+| Human queue | 5 open draft PRs (oldest 2026-10-11); "merge all open PRs" typed by hand; then 7, 17, 19 "merge it" prompts in W47–W49. | Landing lane in `RULES.md`: a PR from an owner-started session lands after one review and green CI; Orca automations land only `factory risk` low-risk classes; plan-loop workers land per `plan-worker.md`. The queue holds only what automations could not land. |
 | Red default branch | ankusa: last 40 push `CI` runs 18 success, 13 failure, 9 cancelled; red after 16 of 46 merges; PR #150 merged 3m49s after opening, with no checks, then 4 jobs failed. | `factory pr-land` cannot merge without checks (exit 12), merges with `--match-head-commit`, then watches the default branch; the worker repairs once, then the loop stops the line. Preflight refuses a red default branch. |
 | Liveness | 10 archived "are we stuck?" prompts. | Heartbeats from `factory-guard`; `factory status` flags STALLED; `!factory status` in any session. |
 
@@ -39,7 +39,7 @@ Fuel is the first constraint ("every problem is a fuel problem"): allocate intel
 
 "Everything that you say becomes the word of law and they write it down ... append only record and nobody ever cleans it up." Over-fencing left Yegge's factory with "no legal work"; a newer model cut ~40% of it and reduced 100+ gates to 14.
 
-- `factory doctor`: read-only health (red branches, failing schedules, stale drafts, dirty or merged worktrees, failing launchd jobs, dead cron jobs, orphaned compose projects, disk, fuel, fence budget, undelivered notifications, unsynced installs).
+- `factory doctor`: read-only health (red branches, failing schedules, stale drafts, dirty or merged worktrees, failing launchd jobs, dead cron jobs, orphaned compose projects, disk, fuel, fence budget, undelivered notifications, a chief of staff that stopped writing, unsynced installs).
 - `factory gc`: dry run by default; removes merged-clean worktrees and their branches, orphaned compose projects, old heartbeats, omp blobs. Never touches a dirty worktree.
 - Fence budget (`FENCES.md`): `RULES.md` ≤ 12 bullets, guard ≤ 4 block rules. A new fence deletes one or cites a dated incident.
 - **Delete before add.** The weekly retro must propose at least one deletion, and runs on a different model than daily work: an outside reader prunes better.
@@ -80,7 +80,7 @@ Tool roles:
 
 ## 6. Many projects
 
-New apps are born harnessed (Tinderbox): an agent map at the top of `AGENTS.md`, a `mise run check` gate that boots the app, per-worktree ports (`bin/worktree-env`), and `Checks are worktree-isolated: yes` so parallel workers do not share a lock. Existing repos join with `factory adopt <dir> --apply`, which registers them for status, doctor, brief and scorecard and reports what they lack.
+New apps are born harnessed (Tinderbox): an agent map at the top of `AGENTS.md`, a `mise run check` gate that boots the app, per-worktree ports (`bin/worktree-env`), and `Checks are worktree-isolated: yes` so parallel workers do not share a lock. Existing repos join with `factory adopt <dir> --apply`, which registers them for status, doctor, brief and scorecard and reports what they lack; `/plan-loop` runs `factory adopt` (without `--apply`) in preflight, so a repository is registered by its first loop at the latest (W49: dark-factory merged 115 PRs before anyone ran it by hand).
 
 ## 7. Sources
 

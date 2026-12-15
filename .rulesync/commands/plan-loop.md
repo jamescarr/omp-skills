@@ -18,6 +18,7 @@ Every `factory notify … with body X` below means: `factory notify <level> "<ti
 7. `factory main-health --repo REPO_ROOT`: on exit 13 stop with its `MAIN:` line, unless `$2` is `--allow-red-main`. On exit 16 (GitHub Actions is not starting jobs: billing) run `factory notify alert "fuel: plan-loop not started (REPO)"` with body the `MAIN:` line, and stop with it; `--allow-red-main` does not override this, since no PR can land without checks.
 8. `factory fuel`: on exit 30 run `factory notify alert "fuel: plan-loop not started (REPO)"` with body the FUEL line, and stop with the `FUEL:` line.
 9. `factory doctor --only review-depth --strict` exits 0; otherwise stop with its `FAIL` line.
+10. `factory adopt REPO_ROOT` (no `--apply`): adds the main checkout this worktree belongs to to `~/.config/factory/repos.yml` when it is missing, so `status`, `doctor`, `brief` and `scorecard` see this loop from its first run; it changes nothing on GitHub. The one preflight step whose failure does not stop you: note its first line and go on.
 
 ## Bullets
 - `factory plan-state $1 --repo REPO_ROOT --json` is the source of truth for bullet numbers, text, prerequisites and the states `done`, `ready`, `waiting`, `blocked: bad after tag`, `blocked: depends on <N>`. Never compute these yourself. Run it after every `git fetch origin`.
