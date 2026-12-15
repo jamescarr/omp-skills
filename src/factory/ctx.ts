@@ -13,6 +13,8 @@ export interface Paths {
   state: string;
   /** ~/.config/factory */
   conf: string;
+  /** `factory/` in the checkout this CLI runs from: scorers, benchmarks, schemas. */
+  spec: string;
 }
 
 /** Everything a subcommand touches outside its arguments; tests replace any of it. */
@@ -59,12 +61,13 @@ export class UsageError extends Fail {
   }
 }
 
-export function pathsFor(home: string): Paths {
+export function pathsFor(home: string, spec = join(import.meta.dir, "..", "..", "factory")): Paths {
   return {
     home,
     agent: join(home, ".omp", "agent"),
     state: join(home, ".local", "state", "factory"),
     conf: join(home, ".config", "factory"),
+    spec,
   };
 }
 

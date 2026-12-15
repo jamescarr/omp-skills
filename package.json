@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "bun src/cli.ts check",
+    "check": "bun src/cli.ts check && bun src/factory/cli.ts spec-check",
     "test": "bun test",
     "preview": "rulesync generate --dry-run && bun src/cli.ts install --dry-run",
-    "sync": "bun src/cli.ts check && rulesync generate && bun src/cli.ts install"
+    "sync": "bun run check && rulesync generate && bun src/cli.ts install"
   },
-  "dependencies": { "rulesync": "35.0.0", "yaml": "2.9.1" },
+  "dependencies": { "ajv": "8.20.0", "rulesync": "35.0.0", "yaml": "2.9.1" },
   "devDependencies": { "@types/bun": "latest" }
 }

@@ -1,0 +1,39 @@
+title: 1 — Sort again releases its lines in one statement [owner-review]
+prompt: |-
+  - [ ] **1 — Sort again releases its lines in one statement** [owner-review]
+    *Change:* `Truebook.Ledger.Resort.release/1` sends the lines back with one `Repo.update_all` in place of one update per line; `Entry`'s `:resort` action goes.
+    *Done when:* releasing 28 lines of a business issues one `UPDATE` of `entries`, takes `"rule"` and `"held"` out of their metadata and keeps the other keys, and leaves a person's line alone.
+    *Proof:* the command in "1." below → `{%{released: 28, forgotten: 0}, 1, 28, [{nil, %{"category" => "Payroll"}}], :user}`.
+successCriteria: |2-
+    *Done when:* releasing 28 lines of a business issues one `UPDATE` of `entries`, takes `"rule"` and `"held"` out of their metadata and keeps the other keys, and leaves a person's line alone.
+    *Proof:* the command in "1." below → `{%{released: 28, forgotten: 0}, 1, 28, [{nil, %{"category" => "Payroll"}}], :user}`.
+
+  ### 1. Sort again releases its lines in one statement
+
+  Files: `lib/truebook/ledger/resort.ex`, `lib/truebook/ledger/entry.ex`, `test/truebook/ledger/resort_test.exs`.
+
+  Why. `Resort.release/1` calls `Ash.bulk_update!(:resort, strategy: :stream, return_records?: true)` inside one `Repo.transaction`: one `UPDATE` per line, every row lock held until the commit, and every released id loaded into memory. The golden business's 3,980 lines take most of a minute and a half; a business ten times that size holds its ledger's rows for minutes, and Review and the classification job wait behind it.
+
+  * `Resort.release/1` keeps its transaction, its return value and the `Repo.delete_all` of the model's rules. The `Ash.bulk_update!` becomes one schemaless `Repo.update_all` on `"entries"`, written like the `delete_all` on `"rules"` beside it:
+    * where: `organization_id == type(^organization_id, Ecto.UUID)`, `business_id == type(^business_id, Ecto.UUID)`, `is_nil(removed_at)`, and `classified_by in ^@released`, with `@released` now the strings `~w(file builtin llm)` (the column is text);
+    * set: `account_id: nil`, `rule_id: nil`, `classified_by: "none"`, `metadata: fragment("? - 'rule' - 'held'", e.metadata)` (the column is `jsonb`; a null stays null), and `updated_at: type(^DateTime.utc_now(), :utc_datetime_usec)`, which the action's `update_timestamp` set until now. If Postgres refuses that parameter, write `updated_at: fragment("(now() at time zone 'utc')")`.
+    * `released` is the count `update_all` returns.
+  * Nothing else ran in the `:resort` action: `Entry` has no notifier, no global change and no extension besides `AshJsonApi.Resource`, whose only route is the index. If you find one that the action triggered, stop with `blocked`.
+  * `Entry`: delete the `:resort` action and the sentence of the moduledoc that describes it. `Resort`'s moduledoc and `release/1`'s `@doc` say "in one statement" where they name the action. `grep -rn ':resort' lib test` prints nothing afterwards.
+  * `docs/product/books.md` does not change: "Sorting again" names no action.
+  * Tests, in `resort_test.exs`: the cases that are there pass as they are; add: a released line's `updated_at` is later than before and a kept line's is the same; a released line whose metadata is nil keeps nil.
+  * Proof (on `origin/main` the second element is 28):
+
+    ```
+    mise exec -- mix run -e 'PRE op = bank.("Operating", "4417"); for d <- 1..28 do e = put.(op, "6000", "-100", Date.new!(2025, 1, d), "ADP PAYROLL 554433"); Ash.update!(e, %{classified_by: :builtin, metadata: %{"rule" => "builtin:payroll", "category" => "Payroll"}}, authorize?: false) end; keep = put.(op, "6100", "-900", ~D[2025-02-15], "LANDLORD"); {:ok, n} = Agent.start_link(fn -> 0 end); :telemetry.attach("proof", [:truebook, :repo, :query], fn _event, _measure, meta, _config -> if String.starts_with?(meta.query, "UPDATE \"entries\""), do: Agent.update(n, &(&1 + 1)) end, nil); r = L.Resort.release(b.id); es = L.Entry |> Ash.Query.filter(business_id == ^b.id and classified_by == :none) |> Ash.read!(authorize?: false); IO.inspect({r, Agent.get(n, & &1), length(es), es |> Enum.map(&{&1.account_id, &1.metadata}) |> Enum.uniq(), Ash.reload!(keep, authorize?: false).classified_by})'
+    ```
+tags:
+  - truebook
+  - rock-solid-2d-review
+startingRepoRefs:
+  - github.com:jamescarr/truebook@da3f7d5844c65a8614188b45921d648fdc82578b
+x-omp:
+  planPath: docs/plans/rock-solid-2d-review.md
+  bullet: 1
+  base: main
+  pr: https://github.com/jamescarr/truebook/pull/110

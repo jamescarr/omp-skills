@@ -1,0 +1,49 @@
+title: 3 — A person's change says what it changed
+prompt: |-
+  - [ ] **3 — A person's change says what it changed** (after: 2)
+    *Change:* new `Truebook.Ledger.Reads` holds what `Classify.run/2` notes and records; `Review.classify/5` and the ledger page's "reclassify" and "apply_rule" record a read with the cause `:change` and the person.
+    *Done when:* a payee sorted on Review that moves adjusted EBITDA from $100,000.00 to $75,000.00 leaves a read that says so, at once, without a classification run; and `Reads.around/3` around one line's change takes at most 400 ms on the golden business.
+    *Proof:* the command in "3." below → `[{:change, 1, "$100,000.00", "$75,000.00", true}]`; the cost command after it → `<n> ms over 3980 lines`, with `<n>` at most 400.
+successCriteria: |2-
+    *Done when:* a payee sorted on Review that moves adjusted EBITDA from $100,000.00 to $75,000.00 leaves a read that says so, at once, without a classification run; and `Reads.around/3` around one line's change takes at most 400 ms on the golden business.
+    *Proof:* the command in "3." below → `[{:change, 1, "$100,000.00", "$75,000.00", true}]`; the cost command after it → `<n> ms over 3980 lines`, with `<n>` at most 400.
+
+  ### 3. A person's change says what it changed
+
+  Files: new `lib/truebook/ledger/reads.ex`, `lib/truebook/ledger/classify.ex`, `lib/truebook/ledger/review.ex`, `lib/truebook_web/live/ledger_live.ex`, `docs/product/books.md`, new `test/truebook/ledger/reads_test.exs`, `test/truebook/ledger/review_test.exs`, `test/truebook_web/live/ledger_live_test.exs`, `test/truebook_web/live/business_live_test.exs`.
+
+  Why. Only `Classify.run/2` records a `Truebook.Ledger.Read`, and a person's change is applied before the run it asks for: Review writes the rule and its lines at once, the ledger page writes the line at once. The run that follows finds nothing moved and records nothing, so the business page never says "after a change to a rule, a match or a line", whatever the change did to EBITDA.
+
+  * `Truebook.Ledger.Reads`, three functions; the first two are `Classify`'s private `line_accounts/1`, `adjusted_ebitda/1`, `record/4` and `figure/1`, moved:
+    * `note(business) :: note()` returns `%{at: DateTime.utc_now(), accounts: %{entry id => account id or nil}, figure: {first, last, adjusted_ebitda} | nil}` over the business's lines that are not removed, with `organization_id` and `business_id` in the query;
+    * `record(business, note, opts) :: :ok` with `opts` `:cause` (`:files`, `:change` or `:sort_again`; required), `:requested_by` (a `Truebook.Accounts.User` or nil; nil by default; `:requested_by_id` is its id) and `:broadcast` (default true). It compares as `Classify.record/4` does today, creates the `Read` under the same condition (a line moved, or the number of lines changed) with `started_at: note.at`, and, when it created one and `:broadcast` is not false, broadcasts `{:ledger_updated, business.id}` with `Truebook.Ledger.broadcast/2`;
+    * `around(business, opts, fun)` is `note/1`, then `fun.()`, then `record/3` with `broadcast: false`, and returns what `fun` returned. It has no `try`: a `fun` that raises records nothing. It does not broadcast because each of its three callers broadcasts to the others itself right after it returns (`broadcast_from`) and then reads again itself; `Ledger.broadcast/2` would also reach the caller's own LiveView, which would run `Summary.build/3` and `CashProof.build/3` once more for a message it needs no more than the read it just did.
+  * `Classify.run/2` calls `Reads.note/1` where it built `before` and `Reads.record/3` in its `after`, with `requested_by` the user of the resort mark's `"by"` id (pass the id through a second option `:requested_by_id`, which wins when given). Its four private functions, the `run_started` variable and the aliases and import only they used go.
+  * `Review.classify/5`: the `with` that writes the rule, writes the rest and queues the run is the `fun` of `Reads.around(business, [cause: :change, requested_by: actor], fn -> … end)`; an `actor` that is not a user counts as nil.
+  * `TruebookWeb.LedgerLive`: in `handle_event("reclassify", …)` the `with` that finds and updates the entry, and in `handle_event("apply_rule", …)` the `Ash.create(Rule, …)` with the `Stages.Rules.run/1` that follows a created rule, are each the `fun` of `Reads.around(business, [cause: :change, requested_by: user], …)`. What the events answer, flash and broadcast does not change.
+  * The classification run these changes queue still runs and, having moved nothing, still records nothing. `Truebook.Ledger.Matching`, `Truebook.Ledger.Transfers.unpair/2`, `Truebook.Ledger.Changes.ReleaseRuleLines` and `TruebookWeb.LiveHelpers.read_again/1` are not wrapped: their lines move in the run they queue, which records them.
+  * The business page's sentence and `cause_text/1` do not change: a `:change` read reads "after a change to a rule, a match or a line".
+  * Cost. `note/1` reads the ledger's line accounts and builds `Summary.build/3` over the ledger; `record/3` reads the line accounts again and, when a line moved, builds it again. A `Reads.around/3` that moved a line is therefore two line reads and two builds inside the click, in a LiveView that builds `Summary.build/3` and `CashProof.build/3` for its own page in `load/1` after the event. Measured on the golden business (3,980 lines, development database, the log at `warning`, the fastest of five): the line accounts 3 ms, `Summary.build/3` 74 ms, `CashProof.build/3` 34 ms, one line's update 1 ms, and `Reads.around/3` around that update 170 ms. On a made-up business of 40,000 lines the same call took 2344 ms: that is a known limit of recording at once, not designed around here; moving `record/3` into a job is the owner's call for a business that size. The figure the read keeps is `Summary.build/3`'s, the one the business page shows; never compute it a second way (`docs/product/books.md`, "Add-backs"). A worker whose own cost command (below) prints more than 400 ms runs it once more while no other `mix` command runs on the machine, and stops with `blocked` and both timings when it is over 400 ms again.
+  * `docs/product/books.md`, "From a file to an entry", at the end of the paragraph "What a read changed", add: "A person's change on Review or on the ledger page that moves a line is recorded the same way, at once, with who made it *(plan 2d)*."
+  * Tests: `reads_test.exs`: `around/3` records a change that moved a line and nothing for one that moved none or whose `fun` returned an error, and sends no `{:ledger_updated, _}` to its caller, while `record/3` sends one by default (the assertions of `classify_test.exs` keep passing as they are); `review_test.exs`: the Proof's case; `ledger_live_test.exs`: "reclassify" and "apply_rule" each leave a `:change` read with the user; `business_live_test.exs`: after a first read of files and a person's change that moved adjusted EBITDA, `#figures-changed` has "after a change to a rule, a match or a line".
+  * Proof (revenue of $100,000.00 is the only line with an account; the payee's $25,000.00 goes to 5000, cost of goods sold):
+
+    ```
+    mise exec -- mix run -e 'PRE op = bank.("Operating", "4417"); put.(op, "4000", "100000", ~D[2025-01-02], "DEPOSIT"); put.(op, nil, "-25000", ~D[2025-02-03], "MYSTERY HOLDCO"); g = hd(L.Review.groups(b.id)); :ok = L.Review.classify(b, g.payee, g.direction, acct.("5000"), u); IO.inspect(L.Read |> Ash.Query.filter(business_id == ^b.id) |> Ash.read!(authorize?: false) |> Enum.map(&{&1.cause, &1.moved, Fmt.money(&1.adjusted_ebitda_before), Fmt.money(&1.adjusted_ebitda_after), &1.requested_by_id == u.id}))'
+    ```
+
+  * Cost command. It loads the golden business (a business that a load already made is found again), then times `Reads.around/3` around one line's change five times, the line going to another account and back, inside a transaction that is rolled back, so nothing it did stays; it prints the fastest of the five and the business's lines (about 170 ms expected):
+
+    ```
+    mise exec -- mix truebook.tieout --keep --email demo@truebook.test > /dev/null && mise exec -- mix run -e 'Logger.configure(level: :warning); require Ash.Query; alias Truebook.Repo; alias Truebook.Ledger.{Account, Business, Entry, Invoice, Reads}; i = Invoice |> Ash.Query.filter(number == "BSM-2291") |> Ash.Query.sort(inserted_at: :desc) |> Ash.Query.limit(1) |> Ash.read_one!(authorize?: false); b = Ash.get!(Business, i.business_id, authorize?: false); lines = Entry |> Ash.Query.filter(business_id == ^b.id and is_nil(removed_at)) |> Ash.count!(authorize?: false); e = Entry |> Ash.Query.filter(business_id == ^b.id and not is_nil(account_id) and is_nil(removed_at)) |> Ash.Query.sort(id: :asc) |> Ash.Query.limit(1) |> Ash.read_one!(authorize?: false); other = Account |> Ash.Query.filter(business_id == ^b.id and id != ^e.account_id) |> Ash.Query.sort(code: :asc) |> Ash.Query.limit(1) |> Ash.read_one!(authorize?: false); {:error, ms} = Repo.transaction(fn -> {times, _entry} = Enum.map_reduce([other.id, e.account_id, other.id, e.account_id, other.id], e, fn to, entry -> {us, entry} = :timer.tc(fn -> Reads.around(b, [cause: :change], fn -> Ash.update!(entry, %{account_id: to, classified_by: :user}, authorize?: false) end) end); {div(us, 1000), entry} end); Repo.rollback(Enum.min(times)) end, timeout: :infinity); IO.puts("#{ms} ms over #{lines} lines")'
+    ```
+tags:
+  - truebook
+  - rock-solid-2d-review
+startingRepoRefs:
+  - github.com:jamescarr/truebook@98a38968e6f3f9da739ed3baccd99ef5d249f360
+x-omp:
+  planPath: docs/plans/rock-solid-2d-review.md
+  bullet: 3
+  base: main
+  pr: https://github.com/jamescarr/truebook/pull/115

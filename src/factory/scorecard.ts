@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   type Command,
@@ -14,6 +14,8 @@ import {
 } from "./ctx.ts";
 import { runDoctor } from "./doctor.ts";
 import { mainHealth } from "./land.ts";
+import { sessionFiles, textOf } from "./runs.ts";
+import { type ScoreSummary, scoresFile, summarizeScores } from "./score.ts";
 
 const DAY_MS = 86_400_000;
 const PLAN_LOOP_PREFIX = "Run the plan loop for the committed plan";
@@ -91,6 +93,8 @@ export interface Scorecard {
   since: string;
   repos: RepoScore[];
   global: GlobalScore;
+  /** Judge grades from `factory score` inside the window. */
+  scores: ScoreSummary;
 }
 
 interface PrRow {
@@ -110,15 +114,6 @@ interface NotifyRow {
   ts?: string;
   level?: string;
   title?: string;
-}
-
-function textOf(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .map((block) => (typeof block?.text === "string" ? block.text : ""))
-    .filter((text) => text !== "")
-    .join("\n");
 }
 
 /** Parse one session transcript (JSONL) into the numbers the scorecard reports. */
@@ -230,34 +225,15 @@ export function summarizeNotifyLog(text: string, cutoff: number): { fuelStops: n
   return { fuelStops, alerts };
 }
 
-/** Top-level transcripts (`sessions/<project>/<session>.jsonl`) touched inside the window. */
+/** Top-level transcripts touched inside the window that are plan-loop sessions. */
 function planLoopStats(ctx: Ctx, cutoff: number): SessionStats[] {
-  const root = join(ctx.paths.agent, "sessions");
-  let projects: string[];
-  try {
-    projects = readdirSync(root);
-  } catch {
-    return [];
-  }
   const stats: SessionStats[] = [];
-  for (const project of projects) {
-    const dir = join(root, project);
-    let files: string[];
+  for (const path of sessionFiles(ctx, cutoff)) {
     try {
-      files = readdirSync(dir);
+      const parsed = parseSession(readFileSync(path, "utf8"));
+      if (parsed.isPlanLoop) stats.push(parsed);
     } catch {
       continue;
-    }
-    for (const file of files) {
-      if (!file.endsWith(".jsonl")) continue;
-      const path = join(dir, file);
-      try {
-        if (statSync(path).mtimeMs < cutoff) continue;
-        const parsed = parseSession(readFileSync(path, "utf8"));
-        if (parsed.isPlanLoop) stats.push(parsed);
-      } catch {
-        continue;
-      }
     }
   }
   return stats;
@@ -374,6 +350,8 @@ export const scorecardCommand: Command = async (args, ctx) => {
   const sessions = planLoopStats(ctx, cutoff);
   const notifyLog = join(ctx.paths.state, "notify.log");
   const notify = summarizeNotifyLog(existsSync(notifyLog) ? readFileSync(notifyLog, "utf8") : "", cutoff);
+  const scoreLog = scoresFile(ctx);
+  const scores = summarizeScores(existsSync(scoreLog) ? readFileSync(scoreLog, "utf8") : "", cutoff);
   const drafts = await runJson<DraftRow[]>(ctx, "gh", [
     "search",
     "prs",
@@ -441,9 +419,23 @@ export const scorecardCommand: Command = async (args, ctx) => {
     `| worktrees | ${global.worktrees} |`,
     `| doctor fail / warn | ${global.doctorFail} / ${global.doctorWarn} |`,
   ];
+  if (scores.scorers.length > 0) {
+    lines.push(
+      "",
+      "| scorer | scored | pass | mean |",
+      "| --- | --- | --- | --- |",
+      ...scores.scorers.map(
+        (s) => `| ${cell(s.scorer)} | ${s.scored} | ${Math.round((s.passed / s.scored) * 100)}% | ${s.mean.toFixed(2)} |`,
+      ),
+    );
+    for (const low of scores.failing) {
+      const reason = low.reason.replace(/\s+/g, " ").trim();
+      lines.push(`low: ${low.pr ?? low.run} ${low.scorer} ${low.label}: ${reason.length > 160 ? `${reason.slice(0, 159)}…` : reason}`);
+    }
+  }
   for (const failure of failures) lines.push(cell(`unreadable ${failure}`));
   lines.push(`SCORECARD: ${days}d, ${repos.length} repos`);
 
-  const report: Scorecard = { days, since, repos, global };
+  const report: Scorecard = { days, since, repos, global, scores };
   return { code: 0, lines, json: report };
 };
