@@ -43,7 +43,7 @@ function issue(overrides: Record<string, unknown> = {}): Record<string, unknown>
     updatedAt: "2026-12-02T00:00:00Z",
     state: { id: "st-backlog", name: "Backlog", type: "backlog" },
     team: { id: "team-1", key: "ENG" },
-    creator: { id: "u-2", name: "Ada" },
+    creator: { id: "u-2", name: "Ada", guest: false, app: false },
     assignee: null,
     parent: null,
     labels: { nodes: [] },
@@ -163,8 +163,12 @@ describe("linear list", () => {
     expect(items[0]?.assignedToOther).toBe(true);
   });
 
-  test("an issue with no creator is untrusted unless the trust label is present", async () => {
-    const node = issue({ creator: null, labels: { nodes: [{ id: "l1", name: "ok" }] } });
+  test.each([
+    ["no creator", null],
+    ["a guest creator", { id: "u-9", name: "Guest", guest: true, app: false }],
+    ["an app creator", { id: "u-8", name: "Bot", guest: false, app: true }],
+  ])("an issue from %s is untrusted unless the trust label is present", async (_name, creator) => {
+    const node = issue({ creator, labels: { nodes: [{ id: "l1", name: "ok" }] } });
     const { ctx } = fakeCtx({
       ...VIEWER,
       ...PROJECT,
@@ -174,6 +178,30 @@ describe("linear list", () => {
     expect((await plain.list()).items[0]?.trusted).toBe(false);
     const trusted = linearAdapter(ctx, { root: "/r", nameWithOwner: "o/r" }, def({ project: "proj-uuid", trustLabel: "ok" }));
     expect((await trusted.list()).items[0]?.trusted).toBe(true);
+  });
+
+  test("a guest's or an app's comment is not trusted", async () => {
+    const { ctx } = fakeCtx({
+      SinkComments: () => ({
+        issue: {
+          comments: {
+            nodes: [
+              { id: "c1", body: "member", createdAt: "2026-12-01T00:00:00Z", user: { id: "u-2", name: "Ada", guest: false, app: false } },
+              { id: "c2", body: "guest", createdAt: "2026-12-01T00:01:00Z", user: { id: "u-9", name: "Guest", guest: true, app: false } },
+              { id: "c3", body: "app", createdAt: "2026-12-01T00:02:00Z", user: { id: "u-8", name: "Bot", guest: false, app: true } },
+              { id: "c4", body: "nobody", createdAt: "2026-12-01T00:03:00Z", user: null },
+            ],
+          },
+        },
+      }),
+    });
+    const adapter = linearAdapter(ctx, { root: "/r", nameWithOwner: "o/r" }, def({ project: "proj-uuid" }));
+    expect((await adapter.comments("SAN-1")).map((comment) => [comment.body, comment.trusted])).toEqual([
+      ["member", true],
+      ["guest", false],
+      ["app", false],
+      ["nobody", false],
+    ]);
   });
 });
 

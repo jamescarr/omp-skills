@@ -25,14 +25,14 @@ const LIST_LIMIT = 250;
 const DEFAULT_LABEL_COLOR = "5319e7";
 
 /** The fields every issue read returns; appended to each query that reads issues. */
-const SINK_ITEM = `fragment SinkItem on Issue { id identifier url title description priority createdAt updatedAt state { id name type } team { id key } creator { id name } assignee { id } parent { identifier } labels(first: 20) { nodes { id name } } inverseRelations(first: 10) { nodes { type issue { identifier state { type } } } } }`;
+const SINK_ITEM = `fragment SinkItem on Issue { id identifier url title description priority createdAt updatedAt state { id name type } team { id key } creator { id name guest app } assignee { id } parent { identifier } labels(first: 20) { nodes { id name } } inverseRelations(first: 10) { nodes { type issue { identifier state { type } } } } }`;
 
 /** Operation name → complete GraphQL document. Each one is validated against Linear's schema in the plan's checks. */
 export const LINEAR_OPERATIONS: Record<string, string> = {
   SinkViewer: "query SinkViewer { viewer { id name } }",
   SinkIssues: `query SinkIssues($filter: IssueFilter, $after: String) { issues(filter: $filter, first: 50, after: $after) { pageInfo { hasNextPage endCursor } nodes { ...SinkItem } } }\n${SINK_ITEM}`,
   SinkIssue: `query SinkIssue($id: String!) { issue(id: $id) { ...SinkItem children(first: 50) { nodes { identifier state { type } } } } }\n${SINK_ITEM}`,
-  SinkComments: "query SinkComments($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body createdAt user { id name } } } } }",
+  SinkComments: "query SinkComments($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body createdAt user { id name guest app } } } } }",
   SinkTeam:
     "query SinkTeam($key: String!) { teams(filter: { key: { eq: $key } }, first: 1) { nodes { id key states(first: 50) { nodes { id name type position } } } } }",
   SinkProject: "query SinkProject($id: String!) { project(id: $id) { id name slugId teams(first: 1) { nodes { id key } } } }",
@@ -64,6 +64,13 @@ interface Envelope {
 interface LinearUser {
   id: string;
   name: string;
+  guest: boolean;
+  app: boolean;
+}
+
+/** A workspace member whose text may be dispatched: not a guest (limited-access) account and not an app. */
+function isMember(user: LinearUser | null): user is LinearUser {
+  return user !== null && !user.guest && !user.app;
 }
 
 interface LinearIssue {
@@ -202,7 +209,7 @@ class LinearSink implements SinkAdapter {
     const { issue } = await this.request<{ issue: { comments: { nodes: LinearComment[] } } | null }>("SinkComments", { id: ref });
     if (issue === null) throw new Fail(1, `linear: no issue ${ref}`);
     return issue.comments.nodes
-      .map((c) => ({ id: c.id, author: c.user?.name ?? "unknown", trusted: c.user !== null, body: c.body, createdAt: c.createdAt }))
+      .map((c) => ({ id: c.id, author: c.user?.name ?? "unknown", trusted: isMember(c.user), body: c.body, createdAt: c.createdAt }))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
@@ -429,7 +436,7 @@ class LinearSink implements SinkAdapter {
 
   private async raw(issue: LinearIssue, children: RawItem["children"]): Promise<RawItem> {
     const labels = issue.labels.nodes.map((label) => label.name);
-    const trusted = issue.creator !== null || (this.def.trustLabel !== undefined && labels.includes(this.def.trustLabel));
+    const trusted = isMember(issue.creator) || (this.def.trustLabel !== undefined && labels.includes(this.def.trustLabel));
     const startedUnowned = issue.state.type === "started" && !labels.some((label) => label.startsWith("factory:"));
     const assignedToOther =
       startedUnowned || (issue.assignee !== null && (await this.viewer()) !== issue.assignee.id);

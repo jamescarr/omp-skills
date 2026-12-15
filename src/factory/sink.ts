@@ -37,7 +37,7 @@ export const RISK_HIGH = "risk:high";
 
 /** The first line every factory comment starts with; `isFactoryComment` recognizes the owner's own account posting it. */
 const FACTORY_PREFIX = "factory: ";
-const NEEDS_OWNER_LINE = "factory: needs the owner";
+export const NEEDS_OWNER_LINE = "factory: needs the owner";
 
 export type SinkKind = "github" | "linear";
 export type Work = "implement" | "findings";

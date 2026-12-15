@@ -16,6 +16,7 @@ import {
   type Item,
   type MainState,
   NEEDS_OWNER,
+  NEEDS_OWNER_LINE,
   readClaims,
   readLedger,
   readResult,
@@ -107,7 +108,9 @@ export async function settleLocked(ctx: Ctx, open: Open, ref: string, failed?: s
   const claim = readClaims(ctx)[ref];
   let found = findResult(ctx, ref, claim?.by);
   if (found === undefined) {
-    if (failed === undefined) return undefined;
+    // A worker's failure text settles an item only while this machine still holds its claim. Without one, a
+    // concurrent `recover` already settled the result the worker recorded; blocking the item now would undo it.
+    if (failed === undefined || claim === undefined) return undefined;
     found = blankResult({
       ref,
       sink: def.name,
@@ -198,7 +201,7 @@ export async function settleLocked(ctx: Ctx, open: Open, ref: string, failed?: s
       state = "restore";
       break;
     case "needs-owner":
-      comment = compose("factory: needs the owner", [
+      comment = compose(NEEDS_OWNER_LINE, [
         result.question ?? "",
         result.options.length > 0 ? `Options: ${result.options.join(" / ")}` : "",
         summary === "" ? "" : `Context:\n${summary}`,

@@ -78,7 +78,7 @@ Commit your work with a message naming the item: its title trimmed to 72 chars, 
 
 ## 7. Report
 Call `sink_report` once, with `repo` REPO_ROOT, `sink` SINK, `ref` REF:
-- `merged`: `pr`, `sha` (from `gh pr view <PR> --json mergeCommit -q .mergeCommit.oid` or the LAND line), `main` (`green`, `pending`, `red` or `no-fuel`), `mainRun` when red; summary = what a user can now do, in at most 5 lines, plus the proof output.
+- `merged`: `pr`, `sha` (the merge commit in the `LAND: merged <url> <sha> main=…` line), `main` (`green`, `pending`, `red` or `no-fuel`), `mainRun` when red; summary = what a user can now do, in at most 5 lines, plus the proof output.
 - `review`: `pr`; summary = what changed and why it waits.
 - `findings` and `done`: the evidence in the summary (`path:line` and command output).
 - `needs-owner`: `question`, `options`.

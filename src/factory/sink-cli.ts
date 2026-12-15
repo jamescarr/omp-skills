@@ -507,6 +507,7 @@ async function settleCmd(args: string[], ctx: Ctx): Promise<Outcome> {
   const failed = typeof values["failed-file"] === "string" ? readFile(ctx, values["failed-file"]) : undefined;
   const report = await withLock(ctx, "claims", () => settleLocked(ctx, open, ref, failed));
   if (report === undefined) {
+    if (failed !== undefined) return { code: 0, lines: [`SETTLE: none ${ref}`], json: { ref, settled: false } };
     return { code: 53, lines: [`SETTLE: no-result ${ref}`], json: { ref, settled: false } };
   }
   return { code: 0, lines: [report.line], json: { ...report, settled: true } };

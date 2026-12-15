@@ -30,7 +30,7 @@ describe("factory sink run", () => {
     seed(fake, { number: 1, labels: [ITEM] });
     fake.omp = () => ({ code: 0, stdout: "| ref | state |\n| o/r#1 | merged |\n", stderr: "" });
     const out = await run(fakeCtx(fake));
-    expect(ompCalls(fake)).toEqual(["omp --model sonnet --max-time 6h -p /sink-loop factory"]);
+    expect(ompCalls(fake)).toEqual(["omp --model sonnet --max-time 6h --wait-async -p /sink-loop factory"]);
     expect(out.code).toBe(0);
     expect(out.lines).toEqual(["| ref | state |", "| o/r#1 | merged |", "RUN: pass 1 exit=0 settled=0"]);
   });
@@ -41,7 +41,7 @@ describe("factory sink run", () => {
     fake.omp = () => ({ code: 1, stdout: "", stderr: "boom" });
     const ctx = fakeCtx(fake, { env: { FACTORY_ORCHESTRATOR_MODEL: "anthropic/claude-opus-5-5" } });
     const out = await run(ctx, "--max-time", "90m");
-    expect(ompCalls(fake)).toEqual(["omp --model anthropic/claude-opus-5-5 --max-time 90m -p /sink-loop factory"]);
+    expect(ompCalls(fake)).toEqual(["omp --model anthropic/claude-opus-5-5 --max-time 90m --wait-async -p /sink-loop factory"]);
     expect(out.code).toBe(1);
     expect(out.lines).toEqual(["RUN: pass 1 exit=1 settled=0"]);
   });

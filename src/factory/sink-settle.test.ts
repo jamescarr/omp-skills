@@ -200,6 +200,24 @@ describe("settle: the other outcomes", () => {
   });
 });
 
+describe("settle: concurrent loops", () => {
+  test("a failure report after recover already settled the item changes nothing", async () => {
+    const c = await claim();
+    await report(c, ["--outcome", "merged", "--pr", "7", "--sha", "abc", "--main", "green"]);
+    await cli(c.ctx, "recover", "factory");
+    expect(c.fake.issues.get(1)?.state).toBe("closed");
+    const comments = bodies(c.fake).length;
+
+    const none = await cli(c.ctx, "settle", "factory", "1");
+    expect(none.code).toBe(53);
+    const late = await cli(c.ctx, "settle", "factory", "1", "--failed-file", file(c.fake, "failed.txt", "worker output"));
+    expect(late.code).toBe(0);
+    expect(late.lines).toEqual(["SETTLE: none o/r#1"]);
+    expect(bodies(c.fake)).toHaveLength(comments);
+    expect(c.fake.issues.get(1)).toMatchObject({ state: "closed", labels: [ITEM] });
+  });
+});
+
 describe("settle: follow-ups and splits", () => {
   const FOLLOW_UPS = [
     { title: "Schema", body: "Change: tables.\nDone when: the migration runs." },

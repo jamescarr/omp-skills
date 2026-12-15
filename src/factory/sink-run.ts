@@ -59,7 +59,7 @@ async function onePass(
 
   const startedAt = new Date(ctx.now()).toISOString();
   const model = ctx.env.FACTORY_ORCHESTRATOR_MODEL || "sonnet";
-  const result = await ctx.exec("omp", ["--model", model, "--max-time", maxTime, "-p", `/sink-loop ${def.name}`], {
+  const result = await ctx.exec("omp", ["--model", model, "--max-time", maxTime, "--wait-async", "-p", `/sink-loop ${def.name}`], {
     cwd: repo.root,
     timeoutMs: durationMs(maxTime) + KILL_GRACE_MS,
   });
