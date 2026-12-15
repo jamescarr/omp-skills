@@ -8,7 +8,9 @@ import { join } from "node:path";
 const AT_COMMAND = String.raw`(?:^|[;&|(\n]\s*|\$\(\s*)`;
 const MERGE = new RegExp(`${AT_COMMAND}gh\\s+pr\\s+merge\\b|${AT_COMMAND}gh\\s+api\\b[^\\n]*\\/pulls\\/\\d+\\/merge\\b`);
 const FORCE_PUSH = /\bgit\b[^\n;|&]*\bpush\b[^\n;|&]*\s(--force(-with-lease)?|-f)\b/;
-const BULLET = /([^/\s"']+)\.plan-loop\/(b\d+|i-[a-z0-9][a-z0-9-]*)/;
+// The repository directory must follow a path slash and cannot contain `$` or `=`, so shell syntax such as
+// `W=$R.plan-loop/b3` is not mistaken for a path.
+const BULLET = /\/([^/\s"'$=]+)\.plan-loop\/(b\d+|i-[a-z0-9][a-z0-9-]*)/;
 const DIR = join(homedir(), ".local", "state", "factory", "heartbeat");
 const keys = new Map<string, string>();
 
@@ -38,10 +40,22 @@ export function heartbeatKey(command: string): string | undefined {
   return m === null || m[1] === undefined || m[2] === undefined ? undefined : `${m[1]}-${m[2]}`;
 }
 
-function beat(agentId: string, state: string, command = "", error = ""): void {
+/**
+ * The heartbeat key of one worker: the first worktree its commands name, then fixed. `factory status` and
+ * `factory sink recover` read the file of the worktree's own key, so a later command that names another path must
+ * not move the worker's beats (and its final `ended`) to a different file. Before any worktree is named, the agent id.
+ */
+export function workerKey(known: Map<string, string>, agentId: string, command: string): string {
+  const existing = known.get(agentId);
+  if (existing !== undefined) return existing;
   const found = heartbeatKey(command);
-  if (found !== undefined) keys.set(agentId, found);
-  const key = keys.get(agentId) ?? agentId;
+  if (found === undefined) return agentId;
+  known.set(agentId, found);
+  return found;
+}
+
+function beat(agentId: string, state: string, command = "", error = ""): void {
+  const key = workerKey(keys, agentId, command);
   mkdirSync(DIR, { recursive: true });
   writeFileSync(join(DIR, `${key}.json`), JSON.stringify({ key, agentId, state, since: new Date().toISOString(), command: command.slice(0, 200), error: error.slice(0, 200) }));
 }

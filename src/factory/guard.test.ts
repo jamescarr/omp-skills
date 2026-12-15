@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blockReason, commandOf, heartbeatKey, isWorker } from "../../omp/extensions/factory-guard.ts";
+import { blockReason, commandOf, heartbeatKey, isWorker, workerKey } from "../../omp/extensions/factory-guard.ts";
 
 describe("blockReason", () => {
   test.each([
@@ -47,6 +47,28 @@ describe("heartbeatKey", () => {
   test("a command that names no worktree yields no key", () => {
     expect(heartbeatKey("bun test")).toBeUndefined();
     expect(heartbeatKey("")).toBeUndefined();
+  });
+
+  test.each(["W=$R.plan-loop/i-31", 'cd "$R.plan-loop/b3"', "W=$ROOT/../app.plan-loop"])(
+    "shell syntax is not a repository directory: %s",
+    (command) => {
+      expect(heartbeatKey(command)).toBeUndefined();
+    },
+  );
+
+  test("a path built from a shell variable still keys by the real directory after the last slash", () => {
+    expect(heartbeatKey("W=$ROOT/../app.plan-loop/i-31")).toBe("app-i-31");
+  });
+});
+
+describe("workerKey", () => {
+  test("a worker is keyed by its first named worktree and later mentions do not move it", () => {
+    const known = new Map<string, string>();
+    expect(workerKey(known, "Item31", "bun test")).toBe("Item31");
+    expect(workerKey(known, "Item31", "git status # cwd=/x/app.plan-loop/i-31")).toBe("app-i-31");
+    expect(workerKey(known, "Item31", "git status # cwd=/x/other.plan-loop/b3")).toBe("app-i-31");
+    expect(workerKey(known, "Item31", "")).toBe("app-i-31");
+    expect(workerKey(known, "Item32", "git status # cwd=/x/other.plan-loop/b3")).toBe("other-b3");
   });
 });
 
