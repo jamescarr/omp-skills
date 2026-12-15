@@ -298,7 +298,7 @@ function loadConfigurations(data: Json, worker: string, add: (message: string) =
       add(`configuration ${name} needs exactly one workers entry`);
       continue;
     }
-    if (entry.worker !== worker) {
+    if (worker !== "" && entry.worker !== worker) {
       add(`configuration ${name}: the workers entry must name ${worker}`);
       continue;
     }
