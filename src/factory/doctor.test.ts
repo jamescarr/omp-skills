@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type Ctx, pathsFor } from "./ctx.ts";
 import {
   type WorktreeFacts,
+  briefVerdict,
   classifyWorktree,
   dirtyPaths,
   failingLineCount,
@@ -117,6 +118,24 @@ test("the notify check fails when the last notification reached nobody and warns
   expect(notifyVerdict(false, '{"title":"x","delivered":false}').fix).toContain("gh auth status");
   expect(notifyVerdict(true, '{"title":"x","delivered":true}').severity).toBe("ok");
   expect(notifyVerdict(true, "garbage").severity).toBe("warn");
+});
+
+test("the brief check fails when the newest Factory brief row is older than a missed daily run, whatever came after it", () => {
+  const now = Date.parse("2026-12-06T23:00:00Z");
+  // 2026-11-29..12-06: eight scheduled runs on an empty DeepSeek balance; alerts kept arriving, briefs did not.
+  const rows = [
+    '{"ts":"2026-11-28T13:32:36.639Z","level":"info","title":"Factory brief 2026-11-28","delivered":false}',
+    '{"ts":"2026-12-06T21:11:54.443Z","level":"warn","title":"blocked: dark-factory-phase-1 b27","delivered":true,"via":"github"}',
+  ];
+  const silent = briefVerdict(rows, now);
+  expect(silent.severity).toBe("fail");
+  expect(silent.summary).toContain("Factory brief 2026-11-28, 8d ago");
+  expect(silent.fix).toContain("orca automations");
+  const fresh = briefVerdict([...rows, '{"ts":"2026-12-06T13:31:00.000Z","title":"Factory brief 2026-12-06","delivered":true,"via":"github"}'], now);
+  expect(fresh.severity).toBe("ok");
+  expect(briefVerdict(["garbage", ""], now).severity).toBe("fail");
+  expect(briefVerdict([], now).summary).toContain("never written");
+  expect(briefVerdict(['{"title":"Factory brief 2026-12-06"}'], now).severity).toBe("warn");
 });
 
 test("the sync check catches a checkout left behind origin/main even when last-sync matches it", () => {
