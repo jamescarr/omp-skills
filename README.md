@@ -21,9 +21,9 @@ Single source of truth for agent skills, advisors, and the plan-loop factory, de
 | --- | --- |
 | `.rulesync/skills/<name>/SKILL.md` | Agent Skills standard skills (single file, no `references/`) |
 | `.rulesync/subagents/<name>.md` | Portable subagent/advisor definitions (`plan-worker` is a plain subagent: no `advisor:` block) |
-| `.rulesync/commands/<name>.md` | omp slash commands (`/plan-loop`, `/taste`) |
+| `.rulesync/commands/<name>.md` | omp slash commands (`/plan-loop`, `/sink-loop`, `/taste`) |
 | `omp/RULES.md` | omp's global rules, copied verbatim |
-| `omp/extensions/<name>.ts` | omp extensions, copied verbatim (`factory-guard`) |
+| `omp/extensions/<name>.ts` | omp extensions, copied verbatim (`factory-guard`, `factory-sink`) |
 | `src/factory/` | The `factory` CLI (`cli.ts` dispatches; one module per subcommand group; `*.test.ts` beside each) |
 | `docs/factory/` | Doctrine, fence ledger, role charters, retro procedure |
 | `src/advisors.ts` | Load, validate, and render advisor definitions (pure, except `loadRepo`) |
@@ -52,16 +52,27 @@ bun run sync       # check, rulesync generate, install WATCHDOG.yml entry, Herme
 
 ## Factory
 
-`/plan-loop <plan.md | #epic>` walks a committed checklist plan, or the sub-issues of a `factory` epic, with `plan-worker` subagents; the deterministic steps are `factory` subcommands (`~/.local/bin/factory`, installed by `bun run sync`). Why it is built this way: [docs/factory/DOCTRINE.md](docs/factory/DOCTRINE.md); where it is going: [docs/factory/V2.md](docs/factory/V2.md).
+`/plan-loop <plan.md>` walks a committed checklist plan with `plan-worker` subagents. `/sink-loop <sink | URL>` works a **sink**, a GitHub issue list or a Linear project, with `sink-worker` subagents; the deterministic steps are `factory` subcommands (`~/.local/bin/factory`, installed by `bun run sync`). Why it is built this way: [docs/factory/DOCTRINE.md](docs/factory/DOCTRINE.md); where it is going: [docs/factory/V2.md](docs/factory/V2.md).
 
-The work queue is GitHub issues labelled `factory` (labels created by `factory adopt --apply`). An item is ready when it is open, not an epic, not `factory:claimed`/`factory:blocked`/`factory:needs-owner`, and has no open blocked-by issue.
+### Sinks
+
+A sink is where the factory takes work from and writes outcomes back to. Resolution order for `<sink>`: an entry of the committed `.factory/sinks.yml` (read from `origin/<base>`), then the built-in sink `factory` (this repository's open issues labelled `factory`), then an ad-hoc sink saved by an earlier URL, then a URL:
+
+- `https://github.com/<owner>/<repo>`, `…/issues?q=…`, `…/labels/<label>`, `…/milestone/<n>`
+- `https://linear.app/<workspace>/project/<slug>`, `https://linear.app/<workspace>/team/<KEY>` (add `--labels a,b` to narrow it)
+
+An item is ready when it is open, not an epic, not claimed, blocked, waiting for the owner or in review, not assigned to someone else, trusted, and has no open blocked-by item. A GitHub item is trusted when its author is the owner, a member or a collaborator (or it carries the sink's `trust_label`). Labels (created by `factory adopt --apply`): `factory`, `factory:epic`, `factory:claimed`, `factory:blocked`, `factory:needs-owner`, `factory:review`, `factory:triaged`, `risk:high`. A Linear sink needs `LINEAR_API_KEY` or `~/.config/factory/linear-api-key`.
+
+Every outcome is written back by `factory sink settle`, from the typed result a worker records with `factory sink report` (the `sink_report` tool): `merged` closes the item with the PR link, `review` waits for the owner (a comment on the PR revises it, three rounds at most), `done` and `findings` post evidence, `needs-owner` asks one question, `split` files the pieces as children, `blocked` records the reason. PRs land by the sink's `land` policy: `auto` (default), `low-risk` or `draft`; `risk:high` items always wait for the owner. After a run, the `factory-inspector` role files follow-up items and epics into the sink within its `filed_per_day` quota; the brief shows what it filed. Authoring guide: the `sink-authoring` skill.
+
+Run it once with `/sink-loop <sink>`, or unattended with `factory sink run <sink> [--watch]`: an idle pass starts no agent, a pass starts one `omp -p /sink-loop` orchestrator under the fuel and main-health checks.
 
 | Subcommand | Does |
 | --- | --- |
 | `plan-lint <plan> [--committed]` | Checks bullet grammar, `(after: …)` tags, *Done when* lines (exit 4 on errors) |
 | `plan-state <plan>` | Bullet states, branches, worktrees and PRs from `origin/<default>` |
 | `plan-import <plan> [--committed]` | Plan → epic issue + one sub-issue per unchecked bullet + blocked-by per `(after: …)`; idempotent, paced one write a second, resumes after GitHub's rate limits (exit 51) |
-| `item add\|list\|claim\|release\|block\|ask` | The queue: add an item (labels go on last, after its links), list items and their state across registered repos, claim atomically (exit 50 when not ready), and move an item to blocked, needs-owner or back to the queue |
+| `sink resolve\|list\|show\|claim\|pr\|report\|settle\|release\|add\|recover\|run <sink>` | The queue. `resolve` names the sink a name or URL means; `list` prints items with their state; `show` prints the item packet a worker reads; `claim` is atomic (exit 50 when not ready) and prints the worker's task; `pr` opens or finds the item's PR; `report` records a worker's outcome; `settle` writes it to the tracker (exit 53 when no result); `release` requeues a stuck claim; `add` files an item (labels go on last, after its links; exit 52 at the daily limit); `recover` releases dead claims, settles orphaned results and completes merged or finished work; `run` makes unattended passes (exit 54 when one is already running) |
 | `plan-pick` | The plan `/plan-loop` walks when started without one: the newest-added lint-clean plan on `origin/<default>` with unchecked bullets (exit 3 when none) |
 | `pr-land <pr>` | The only merge path for agents: waits for checks, squash-merges with `--match-head-commit`, watches the default branch. Exit 0 landed, 10 checks failed, 11 behind base or head moved, 12 expected checks never appeared, 13 merged and default branch red, 14 checks timeout, 15 merged and default branch pending, 16 GitHub Actions is not starting jobs (billing; before or after the merge, see the `LAND:` line), 20 closed, 21 draft, 2 fork or usage |
 | `main-health [--wait]` | Default-branch verdict from push runs (exit 13 on red, 16 when the failing run never started over Actions billing) |

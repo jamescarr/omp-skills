@@ -1,6 +1,6 @@
 # Factory doctrine
 
-How this software factory is built and tended. Read before changing the loop, adding a fence, or adding a role. Baseline numbers are from 2026-11-19. The next structure (a GitHub-issue queue, a dispatcher, an event-driven landing step and a few bots) and its phases are in [V2.md](V2.md).
+How this software factory is built and tended. Read before changing the loop, adding a fence, or adding a role. Baseline numbers are from 2026-11-19. The next structure (a queue of tracker items, a dispatcher, an event-driven landing step and a few bots) and its phases are in [V2.md](V2.md).
 
 ## 1. Two layers
 
@@ -13,13 +13,17 @@ Mechanical here, all in this repository and installed by `bun run sync`:
 | `/plan-loop` | `.rulesync/commands/plan-loop.md` | Walks a committed checklist plan, five bullets in flight |
 | `plan-worker` | `.rulesync/subagents/plan-worker.md` | One bullet end to end: plan on the `plan` role (Fable), build on the `executor` role (Opus), one review, PR, land |
 | `plan-worker-lite` | `.rulesync/subagents/plan-worker-lite.md` | The same procedure and models for bullets tagged `[lite]`; a separate agent so the lane can get a cheaper apply model again |
-| `factory` CLI | `src/factory/` | Deterministic nodes: `plan-lint`, `plan-state`, `plan-pick`, `pr-land`, `main-health`, `fuel`, `notify`, `risk`, `status`, `doctor`, `gc`, `scorecard`, `brief`, `adopt` |
-| `factory-guard` | `omp/extensions/factory-guard.ts` | Blocks `gh pr merge` and force-push in plan-workers; writes heartbeats |
+| `/sink-loop` | `.rulesync/commands/sink-loop.md` | Works a sink (a GitHub issue list or a Linear project), five items in flight; settles every outcome back into the tracker |
+| `sink-worker` | `.rulesync/subagents/sink-worker.md` | One item end to end on the same models as `plan-worker`; opens or revises the PR, lands it by the sink's policy, records a typed outcome |
+| `factory-inspector` | `.rulesync/subagents/factory-inspector.md` | After a sink run, checks the finished work against each item's *Done when* and files follow-ups and epics into the sink |
+| `factory` CLI | `src/factory/` | Deterministic nodes: `plan-lint`, `plan-state`, `plan-pick`, `plan-import`, `sink`, `pr-land`, `main-health`, `fuel`, `notify`, `risk`, `status`, `doctor`, `gc`, `scorecard`, `brief`, `adopt` |
+| `factory-guard` | `omp/extensions/factory-guard.ts` | Blocks `gh pr merge` and force-push in plan-workers and sink-workers; writes heartbeats |
+| `factory-sink` | `omp/extensions/factory-sink.ts` | The typed tools `sink_report` (sink-worker) and `sink_add` (factory-inspector), each calling `factory sink`; marks tracker text as data |
 | `RULES.md` | `omp/RULES.md` | Git workflow and the landing lane for every session |
 
 Rule: when a step is deterministic, it is a `factory` subcommand with an exit code, not a paragraph in a prompt. Agents obey mechanical constraints (governors, quotas, gates), not appeals to common sense. Cursor's version: "constraints are more effective than instructions". Stripe's Minions interleave deterministic nodes with agent nodes; so does the loop.
 
-Grown: roles (section 5). Today there is exactly one, the chief of staff.
+Grown: roles (section 5). Today there are two: the chief of staff and the inspector.
 
 ## 2. Bottlenecks and their governors
 
@@ -29,7 +33,7 @@ Speed moves the bottleneck downstream. Merged PRs per week (author:@me) went 16 
 | --- | --- | --- |
 | Fuel | One Claude Max 20x account; 7-day usage hit 100% twice in 30 days. 2026-11-07: a `429` with `retry-after` 11.4 h killed workers and orchestrator; cycle-54 work sat uncommitted for 12 days. | `factory fuel` stops the loop at 98% of any Claude window (`FACTORY_FUEL_STOP_PCT`), alerts, and prints the resume command. Workers that hit a limit pause instead of failing. Interrupted work is committed as a resume point. |
 | Validation | Santati rewrite plan 64: 37/37 bullets merged, then a smoke test found consumer boot, blank env and `.env` loading failures. Outcomes tracked the *Done when* lines. | `factory plan-lint` (E3) refuses bullets without *Done when*; the plan-authoring skill requires *Proof* and a demo bullet last; Tinderbox apps gate on a dev boot. |
-| Human queue | 5 open draft PRs (oldest 2026-10-11); "merge all open PRs" typed by hand; then 7, 17, 19 "merge it" prompts in W47–W49. | Landing lane in `RULES.md`: a PR from an owner-started session lands after one review and green CI; Orca automations land only `factory risk` low-risk classes; plan-loop workers land per `plan-worker.md`. The queue holds only what automations could not land. |
+| Human queue | 5 open draft PRs (oldest 2026-10-11); "merge all open PRs" typed by hand; then 7, 17, 19 "merge it" prompts in W47–W49. | Landing lane in `RULES.md`: a PR from an owner-started session lands after one review and green CI; Orca automations land only `factory risk` low-risk classes; plan-loop and sink-loop workers land per `plan-worker.md` and `sink-worker.md` (a sink's `land` policy, and `risk:high` items wait for the owner). The queue holds only what automations could not land. |
 | Red default branch | ankusa: last 40 push `CI` runs 18 success, 13 failure, 9 cancelled; red after 16 of 46 merges; PR #150 merged 3m49s after opening, with no checks, then 4 jobs failed. | `factory pr-land` cannot merge without checks (exit 12), merges with `--match-head-commit`, then watches the default branch; the worker repairs once, then the loop stops the line. Preflight refuses a red default branch. |
 | Liveness | 10 archived "are we stuck?" prompts. | Heartbeats from `factory-guard`; `factory status` flags STALLED; `!factory status` in any session. |
 
@@ -67,6 +71,8 @@ Yegge's factory is bespoke to his game ("the alien face hugger"); his roles carr
 
 The first role, **chief of staff** (`roles/chief-of-staff/CHARTER.md`), exists because "are we stuck?" (10), stale drafts and red branches were already checked by hand. It is read-only and sends one brief a day.
 
+The second, the **inspector** (`roles/inspector/CHARTER.md`), was chartered on 2026-12-15 at the owner's request with the sinks architecture, not by the count: after a sink run it files the follow-up items and epics the finished work calls for, within each sink's `filed_per_day` quota. Roles file dispatchable work without approval and the brief shows what they filed.
+
 Candidates waiting on the rule: a CI-improver (spawned by hand twice), a plan author ("plan a plan-loop to…", ≥5).
 
 Tool roles:
@@ -80,7 +86,7 @@ Tool roles:
 
 ## 6. Many projects
 
-New apps are born harnessed (Tinderbox): an agent map at the top of `AGENTS.md`, a `mise run check` gate that boots the app, per-worktree ports (`bin/worktree-env`), and `Checks are worktree-isolated: yes` so parallel workers do not share a lock. Existing repos join with `factory adopt <dir> --apply`, which registers them for status, doctor, brief and scorecard and reports what they lack; `/plan-loop` runs `factory adopt` (without `--apply`) in preflight, so a repository is registered by its first loop at the latest (W49: dark-factory merged 115 PRs before anyone ran it by hand).
+New apps are born harnessed (Tinderbox): an agent map at the top of `AGENTS.md`, a `mise run check` gate that boots the app, per-worktree ports (`bin/worktree-env`), and `Checks are worktree-isolated: yes` so parallel workers do not share a lock. Existing repos join with `factory adopt <dir> --apply`, which registers them for status, doctor, brief and scorecard and reports what they lack; `/plan-loop` and `/sink-loop` run `factory adopt` (without `--apply`) in preflight, so a repository is registered by its first loop at the latest (W49: dark-factory merged 115 PRs before anyone ran it by hand).
 
 ## 7. Sources
 

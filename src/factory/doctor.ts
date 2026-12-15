@@ -13,7 +13,9 @@ import {
 } from "./ctx.ts";
 import { readFuel } from "./fuel.ts";
 import { ghList, ghRequest, jsonOf } from "./gh.ts";
-import { CLAIMED, type Claim, type RawIssue, readClaims } from "./items.ts";
+import { CLAIMED, type Claim, allResults, committedSinks, readClaims } from "./sink.ts";
+import { linearApiKey } from "./sink-linear.ts";
+import type { RawIssue } from "./sink-github.ts";
 import { mainHealth } from "./land.ts";
 import { webhookUrl } from "./notify.ts";
 
@@ -680,7 +682,7 @@ export interface StaleClaim {
  * Claims whose worker is gone. A claim only rots when it is over two hours old and the worker that
  * took it is not beating: the guard writes `STATE/heartbeat/<by>.json` for a claim's `by` exactly as
  * it does for a plan bullet, so a missing file, a beat older than two hours, or an `ended` worker all
- * mean the item is held by nobody and `factory item release` should put it back in the queue.
+ * mean the item is held by nobody and `factory sink release` should put it back in the queue.
  */
 export function staleClaims(
   claims: Record<string, Claim>,
@@ -715,6 +717,8 @@ function beatsFor(ctx: Ctx, keys: string[]): Record<string, ClaimHeartbeat | und
   return beats;
 }
 
+const UNSETTLED_MS = 3_600_000;
+
 /**
  * Claims that hold an item nobody is working on: ledger entries whose worker stopped beating while
  * the issue is still open, and the reverse, issues labelled `factory:claimed` in a registered repo
@@ -728,11 +732,15 @@ async function checkClaims(ctx: Ctx, roots: string[]): Promise<Row[]> {
   // A merged item's PR closed the issue; its leftover ledger entry is not a stuck claim.
   const rows: Row[] = [];
   for (const claim of stale) {
+    // A GitHub ref is `owner/name#n`; a Linear ref (`SAN-12`) has no `#`, so there is no GitHub issue to read.
     const [repo, number] = claim.ref.split("#");
-    const res = await ghRequest(ctx, ctx.cwd, "GET", `repos/${repo}/issues/${number}`);
-    if (res.status === 200 && jsonOf<RawIssue>(res, claim.ref).state === "closed") continue;
+    if (number !== undefined) {
+      const res = await ghRequest(ctx, ctx.cwd, "GET", `repos/${repo}/issues/${number}`);
+      if (res.status === 200 && jsonOf<RawIssue>(res, claim.ref).state === "closed") continue;
+    }
     const age = Number.isNaN(claim.ageMs) ? "?" : formatAge(claim.ageMs);
-    rows.push(warn(`stale claim ${claim.ref} by ${claim.by} (${age})`, `factory item release ${claim.ref}`));
+    const sink = claims[claim.ref]?.sink ?? "factory";
+    rows.push(warn(`stale claim ${claim.ref} by ${claim.by} (${age})`, `factory sink release ${sink} ${claim.ref}`));
   }
   for (const root of roots) {
     let repo: GhRepo;
@@ -745,10 +753,51 @@ async function checkClaims(ctx: Ctx, roots: string[]): Promise<Row[]> {
     for (const issue of labelled.filter((raw) => raw.pull_request === undefined)) {
       const ref = `${repo.nameWithOwner}#${issue.number}`;
       if (claims[ref] !== undefined) continue;
-      rows.push(warn(`${ref} is labelled ${CLAIMED} with no claim record on this machine`, `factory item release ${ref}`));
+      rows.push(warn(`${ref} is labelled ${CLAIMED} with no claim record on this machine`, `factory sink release factory ${ref}`));
+    }
+    rows.push(...(await sinkProblems(ctx, repo)));
+  }
+  rows.push(...unsettledResults(ctx, roots));
+  return rows.length > 0 ? rows : [ok(`${refs.length} claims, none stuck`)];
+}
+
+/** A committed `sinks.yml` that does not parse, and a Linear sink with no API key on this machine. */
+async function sinkProblems(ctx: Ctx, repo: GhRepo): Promise<Row[]> {
+  const committed = await committedSinks(ctx, repo);
+  const rows: Row[] = [];
+  const [first] = committed.errors;
+  if (first !== undefined) {
+    const name = /^sinks\.([^.]+)\./.exec(first)?.[1] ?? "factory";
+    rows.push(
+      fail(`${repo.nameWithOwner}: .factory/sinks.yml: ${first}`, `fix it on ${repo.base}; check with factory sink resolve ${name} --repo ${repo.root}`),
+    );
+  }
+  if (linearApiKey(ctx) === undefined) {
+    for (const def of committed.sinks.values()) {
+      if (def.kind !== "linear") continue;
+      rows.push(fail(`${repo.nameWithOwner} sink ${def.name}: no Linear API key`, "write it to ~/.config/factory/linear-api-key or set LINEAR_API_KEY"));
     }
   }
-  return rows.length > 0 ? rows : [ok(`${refs.length} claims, none stuck`)];
+  return rows;
+}
+
+/** Results a worker recorded more than an hour ago that `recover` has not settled. */
+function unsettledResults(ctx: Ctx, roots: string[]): Row[] {
+  const cutoff = ctx.now() - UNSETTLED_MS;
+  const claims = readClaims(ctx);
+  const rows: Row[] = [];
+  for (const result of allResults(ctx)) {
+    let mtimeMs: number;
+    try {
+      mtimeMs = statSync(join(ctx.paths.state, "sink-results", `${result.by}.json`)).mtimeMs;
+    } catch {
+      continue;
+    }
+    if (mtimeMs >= cutoff) continue;
+    const root = claims[result.ref]?.root ?? roots[0] ?? ctx.cwd;
+    rows.push(warn(`unsettled result ${result.ref}`, `factory sink recover ${result.sink} --repo ${root}`));
+  }
+  return rows;
 }
 
 /**

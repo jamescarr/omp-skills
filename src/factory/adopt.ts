@@ -14,7 +14,7 @@ import {
   run,
   runJson,
 } from "./ctx.ts";
-import { LABELS } from "./items.ts";
+import { LABELS } from "./sink.ts";
 
 /** The queue labels in one repository, as the labels the factory needs and as `--apply` left them. */
 export interface LabelReport {

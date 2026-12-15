@@ -16,7 +16,7 @@ Read-only.
 
 1. Read the last three entries (`## <date>` sections) of `~/.local/state/factory/chief-of-staff/log.md`, if it exists.
 2. Run `factory brief`. Use `factory status`, `factory doctor` or `gh` read commands only to check a line you are about to put in front of the owner.
-3. Write the brief, at most 15 lines, sections in this order: `Stalled`, `Waiting on you`, `Red`, `Fuel`, `Clutter`, `Decide`.
+3. Write the brief, at most 15 lines, sections in this order: `Stalled`, `Waiting on you`, `Red`, `Fuel`, `Clutter`, `Sinks`, `Decide`.
    - Every section is present; an empty one says `none`.
    - Lines name the repository and link the PR, run or worktree.
    - `Decide` holds at most three questions only the owner can answer (direction, priority, taste, spending). Each is answerable with yes/no or A/B and cites its evidence line from the sections above.

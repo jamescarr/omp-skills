@@ -36,22 +36,22 @@ const WORKTREES = [
   "HEAD ccc",
   "branch refs/heads/plan/x-b2",
   "",
-  `worktree ${ROOT}.plan-loop/i12`,
+  `worktree ${ROOT}.plan-loop/i-12`,
   "HEAD ddd",
-  "branch refs/heads/plan/items-i12",
+  "branch refs/heads/plan/items-i-12",
   "",
 ].join("\n");
 
 const STATUS: Record<string, string> = {
   [`${ROOT}.plan-loop/b1`]: "",
   [`${ROOT}.plan-loop/b2`]: " M a.txt\n?? b.txt\n",
-  [`${ROOT}.plan-loop/i12`]: "",
+  [`${ROOT}.plan-loop/i-12`]: "",
 };
 
 const LAST_COMMIT: Record<string, number> = {
   [`${ROOT}.plan-loop/b1`]: 2 * HOUR,
   [`${ROOT}.plan-loop/b2`]: 3 * DAY,
-  [`${ROOT}.plan-loop/i12`]: HOUR,
+  [`${ROOT}.plan-loop/i-12`]: HOUR,
 };
 
 interface Reply {
@@ -163,7 +163,7 @@ test("collectStatus reports the default branch, open PRs, worktrees and heartbea
   expect(repo?.oldest).toBe("2d");
   expect(report.fuel.line.startsWith("FUEL: ok 40% Claude 7 Day")).toBe(true);
 
-  const b1 = repo?.worktrees[0];
+  const b1 = repo?.worktrees.find((wt) => wt.key === "ankusa-b1");
   expect(b1?.key).toBe("ankusa-b1");
   expect(b1?.branch).toBe("plan/x-b1");
   expect(b1?.pr).toBe(292);
@@ -172,7 +172,7 @@ test("collectStatus reports the default branch, open PRs, worktrees and heartbea
   expect(b1?.heartbeat?.age).toBe("11m");
   expect(b1?.stalled).toBe(true);
 
-  const b2 = repo?.worktrees[1];
+  const b2 = repo?.worktrees.find((wt) => wt.key === "ankusa-b2");
   expect(b2?.dirty).toBe(2);
   expect(b2?.pr).toBeNull();
   expect(b2?.checks).toBe("none");
@@ -197,14 +197,14 @@ test("statusCommand ends with the FUEL line and flags the stalled worktree", asy
   expect(renderStatus(report).length).toBe(lines.length);
 });
 
-test("an issue-mode worktree is a row keyed by repository and item number", async () => {
-  writeHeartbeat("ankusa-i12", "tool", 20 * MINUTE, "factory item claim ankusa#12 --by ankusa-i12");
+test("a sink item worktree is a row keyed by repository and item key", async () => {
+  writeHeartbeat("ankusa-i-12", "tool", 20 * MINUTE, "factory sink claim factory ankusa#12 --by ankusa-i-12");
 
   const report = await collectStatus(ctxFor(), [ROOT]);
-  const row = report.repos[0]?.worktrees.find((wt) => wt.key === "ankusa-i12");
+  const row = report.repos[0]?.worktrees.find((wt) => wt.key === "ankusa-i-12");
 
-  expect(row?.n).toBe(12);
-  expect(row?.branch).toBe("plan/items-i12");
+  expect(row?.n).toBe(0);
+  expect(row?.branch).toBe("plan/items-i-12");
   expect(row?.pr).toBeNull();
   expect(row?.lastCommitAge).toBe("1h");
   expect(row?.heartbeat?.state).toBe("tool");

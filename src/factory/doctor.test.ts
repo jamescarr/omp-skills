@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Ctx, pathsFor } from "./ctx.ts";
@@ -18,9 +18,10 @@ import {
   staleClaims,
   syncVerdict,
 } from "./doctor.ts";
-import type { Claim } from "./items.ts";
+import type { Claim } from "./sink.ts";
 
 const DAY = 86_400_000;
+const MINUTE = 60_000;
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-11-19T12:00:00.000Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -264,7 +265,7 @@ test("doctor --only claims names the claim and the release command", async () =>
 
     const stale = await doctorCommand(["--only", "claims"], ctx);
     expect(stale.lines[0]).toBe(
-      "WARN claims: stale claim me/app#12 by app-i12 (3h) — fix: factory item release me/app#12",
+      "WARN claims: stale claim me/app#12 by app-i12 (3h) — fix: factory sink release factory me/app#12",
     );
     expect(stale.lines.at(-1)).toBe("DOCTOR: 0 fail, 1 warn, 0 ok");
 
@@ -285,6 +286,113 @@ test("doctor --only claims names the claim and the release command", async () =>
   }
 });
 
+const registeredApp = (paths: Ctx["paths"], home: string, shown: { code: number; stdout: string }): Ctx => ({
+  exec: async (cmd, args) => {
+    if (cmd === "git" && args.includes("--show-toplevel")) return { code: 0, stdout: "/repos/app\n", stderr: "" };
+    if (cmd === "git" && args.includes("show")) return { ...shown, stderr: "" };
+    if (cmd === "gh" && args[0] === "repo") {
+      const repo = { nameWithOwner: "me/app", defaultBranchRef: { name: "main" }, isPrivate: true };
+      return { code: 0, stdout: JSON.stringify(repo), stderr: "" };
+    }
+    if (cmd === "gh" && args.some((a) => a.includes("labels=factory:claimed"))) {
+      return { code: 0, stdout: JSON.stringify([[]]), stderr: "" };
+    }
+    throw new Error(`unexpected command: ${cmd} ${args.join(" ")}`);
+  },
+  env: {},
+  paths,
+  now: () => NOW,
+  sleep: async () => {},
+  progress: () => {},
+  fetch: async () => new Response(""),
+  cwd: home,
+});
+
+test("doctor --only claims fails a committed sinks.yml that does not parse", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-doctor-"));
+  try {
+    const paths = pathsFor(home);
+    mkdirSync(paths.conf, { recursive: true });
+    writeFileSync(join(paths.conf, "repos.yml"), "repos:\n  - path: /repos/app\n");
+    const shown = { code: 0, stdout: "sinks:\n  ops:\n    kind: svn\n" };
+    const outcome = await doctorCommand(["--only", "claims"], registeredApp(paths, home, shown));
+    const fail = outcome.lines.find((line) => line.startsWith("FAIL claims"));
+    expect(fail).toContain("FAIL claims: me/app: .factory/sinks.yml: sinks.ops.");
+    expect(fail).toContain("factory sink resolve ops --repo /repos/app");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("doctor --only claims fails a Linear sink when no API key is configured", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-doctor-"));
+  try {
+    const paths = pathsFor(home);
+    mkdirSync(paths.conf, { recursive: true });
+    writeFileSync(join(paths.conf, "repos.yml"), "repos:\n  - path: /repos/app\n");
+    const shown = { code: 0, stdout: "sinks:\n  launch:\n    kind: linear\n    team: ENG\n" };
+    const outcome = await doctorCommand(["--only", "claims"], registeredApp(paths, home, shown));
+    expect(outcome.lines).toContain(
+      "FAIL claims: me/app sink launch: no Linear API key — fix: write it to ~/.config/factory/linear-api-key or set LINEAR_API_KEY",
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("doctor --only claims warns about a result a worker wrote over an hour ago", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-doctor-"));
+  try {
+    const paths = pathsFor(home);
+    const dir = join(paths.state, "sink-results");
+    mkdirSync(dir, { recursive: true });
+    const result = { ref: "me/app#12", sink: "factory", by: "app-i-12", at: ago(2 * HOUR), mode: "work", outcome: "review" };
+    const file = join(dir, "app-i-12.json");
+    writeFileSync(file, JSON.stringify(result));
+    utimesSync(file, new Date(NOW - 2 * HOUR), new Date(NOW - 2 * HOUR));
+    const ctx: Ctx = {
+      exec: async () => ({ code: 128, stdout: "", stderr: "" }),
+      env: {},
+      paths,
+      now: () => NOW,
+      sleep: async () => {},
+      progress: () => {},
+      fetch: async () => new Response(""),
+      cwd: home,
+    };
+    const outcome = await doctorCommand(["--only", "claims"], ctx);
+    expect(outcome.lines[0]).toBe(`WARN claims: unsettled result me/app#12 — fix: factory sink recover factory --repo ${home}`);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("doctor --only claims leaves a result written within the hour alone", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-doctor-"));
+  try {
+    const paths = pathsFor(home);
+    const dir = join(paths.state, "sink-results");
+    mkdirSync(dir, { recursive: true });
+    const result = { ref: "me/app#12", sink: "factory", by: "app-i-12", at: ago(MINUTE), mode: "work", outcome: "review" };
+    const file = join(dir, "app-i-12.json");
+    writeFileSync(file, JSON.stringify(result));
+    utimesSync(file, new Date(NOW - MINUTE), new Date(NOW - MINUTE));
+    const ctx: Ctx = {
+      exec: async () => ({ code: 128, stdout: "", stderr: "" }),
+      env: {},
+      paths,
+      now: () => NOW,
+      sleep: async () => {},
+      progress: () => {},
+      fetch: async () => new Response(""),
+      cwd: home,
+    };
+    expect((await doctorCommand(["--only", "claims"], ctx)).lines.at(-1)).toBe("DOCTOR: 0 fail, 0 warn, 1 ok");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("doctor --only claims finds a claimed issue whose claim record was lost", async () => {
   const home = mkdtempSync(join(tmpdir(), "factory-doctor-"));
   try {
@@ -298,6 +406,7 @@ test("doctor --only claims finds a claimed issue whose claim record was lost", a
           const repo = { nameWithOwner: "me/app", defaultBranchRef: { name: "main" }, isPrivate: true };
           return { code: 0, stdout: JSON.stringify(repo), stderr: "" };
         }
+        if (cmd === "git" && args.includes("show")) return { code: 128, stdout: "", stderr: "not found" };
         if (cmd === "gh" && args.some((a) => a.includes("labels=factory:claimed"))) {
           return { code: 0, stdout: JSON.stringify([[{ number: 7, state: "open", labels: [] }]]), stderr: "" };
         }
@@ -313,7 +422,7 @@ test("doctor --only claims finds a claimed issue whose claim record was lost", a
     };
     const outcome = await doctorCommand(["--only", "claims"], ctx);
     expect(outcome.lines[0]).toBe(
-      "WARN claims: me/app#7 is labelled factory:claimed with no claim record on this machine — fix: factory item release me/app#7",
+      "WARN claims: me/app#7 is labelled factory:claimed with no claim record on this machine — fix: factory sink release factory me/app#7",
     );
   } finally {
     rmSync(home, { recursive: true, force: true });

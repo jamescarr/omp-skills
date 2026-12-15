@@ -14,17 +14,8 @@ import {
   run,
 } from "./ctx.ts";
 import { GhWriter, type GhResponse, ghList, isOk, jsonOf } from "./gh.ts";
-import {
-  EPIC,
-  ITEM,
-  type Item,
-  type RawIssue,
-  bulletMarker,
-  linkBlockedBy,
-  linkSubIssue,
-  planMarker,
-  toItem,
-} from "./items.ts";
+import { EPIC, ITEM } from "./sink.ts";
+import { type GhItem, type RawIssue, bulletMarker, ghItem, linkBlockedBy, linkSubIssue, planMarker } from "./sink-github.ts";
 import { type Bullet, type PlanProblem, formatProblem, lintPlan, parsePlan, repoRelative } from "./plan.ts";
 
 const USAGE = "usage: factory plan-import <plan> [--repo <dir>] [--committed] [--pace-ms 1000]";
@@ -139,7 +130,7 @@ function markedBullet(plan: string, body: string): number | undefined {
   return digits === undefined ? undefined : Number(digits);
 }
 
-function tracked(item: Item): Tracked {
+function tracked(item: GhItem): Tracked {
   return { id: item.id, number: item.number, url: item.url, parent: item.parent, labels: item.labels };
 }
 
@@ -164,9 +155,9 @@ function lintFailure(plan: string, problems: PlanProblem[]): Outcome {
  * Every issue of the repository, whatever its labels. The queue labels issues only once their links
  * exist, so a marker search that narrowed on `factory` would miss a half-imported issue.
  */
-async function readIssues(ctx: Ctx, repo: RepoRef): Promise<Item[]> {
+async function readIssues(ctx: Ctx, repo: RepoRef): Promise<GhItem[]> {
   const raws = await ghList<RawIssue>(ctx, repo.root, `repos/${repo.nameWithOwner}/issues?state=all`);
-  return raws.filter((raw) => raw.pull_request === undefined).map((raw) => toItem(repo.nameWithOwner, raw));
+  return raws.filter((raw) => raw.pull_request === undefined).map((raw) => ghItem(repo.nameWithOwner, raw));
 }
 
 async function findByMarker(ctx: Ctx, repo: RepoRef, marker: string): Promise<Tracked | undefined> {
