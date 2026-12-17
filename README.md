@@ -14,6 +14,7 @@ Single source of truth for agent skills, advisors, and the plan-loop factory, de
 | --- | --- | --- | --- | --- |
 | `scalability-advisor` | `scalability-advisor` | `Scalability` | `/scalability-advisor` | `scalability-review`, `data-scaling`, `distributed-resilience`, `capacity-planning` |
 | `eda-advisor` | `eda-advisor` | `Event-Driven Architecture` | `/eda-advisor` | `event-modeling`, `event-delivery`, `event-workflows`, `enterprise-integration-patterns` |
+| `ddd-advisor` | `ddd-advisor` | `Domain Modeling` | `/ddd-advisor` | `elixir-ddd` |
 
 ## Layout
 

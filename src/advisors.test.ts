@@ -95,10 +95,10 @@ describe("loadRepo", () => {
     expect(advisors.map((a) => a.name)).toEqual(["demo"]);
   });
 
-  test("the real repo is valid and defines both advisors", async () => {
+  test("the real repo is valid and defines its advisors", async () => {
     const { errors, advisors } = await loadRepo(repoRoot);
     expect(errors).toEqual([]);
-    expect(advisors.map((a) => a.name)).toEqual(["eda-advisor", "scalability-advisor"]);
+    expect(advisors.map((a) => a.name)).toEqual(["ddd-advisor", "eda-advisor", "scalability-advisor"]);
   });
 });
 
@@ -113,6 +113,6 @@ describe("renderWatchdogEntry", () => {
       expect(entry.instructions!.trimEnd().split("\n\n").slice(-imports.length)).toEqual(imports);
       count++;
     }
-    expect(count).toBe(2);
+    expect(count).toBe(3);
   });
 });
