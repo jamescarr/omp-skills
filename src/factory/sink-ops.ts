@@ -50,8 +50,9 @@ export function csv(value: string | boolean | undefined): string[] {
 }
 
 /**
- * Create an item in a sink: it needs somewhere to go (`canAdd`) and room in the sink's daily quota, which counts every
- * item the factory filed whoever ran the command. The ledger row is what the quota and the brief read.
+ * Create an item in a sink: it needs somewhere to go (`canAdd`) and, when a role or worker files it (`by`), room in the
+ * sink's daily quota. The quota bounds what the factory files without approval; an add from an owner session (no `by`)
+ * is the approval, so it passes the quota and still writes the ledger row the quota and the brief count.
  */
 export async function fileItem(
   ctx: Ctx,
@@ -63,8 +64,10 @@ export async function fileItem(
   if (!canAdd(def)) {
     throw new Fail(4, `ADD: error sink ${def.name} has no label, milestone or project to place new items in`);
   }
-  const used = filedToday(readLedger(ctx), repo.nameWithOwner, def.name, ctx.now());
-  if (used >= def.filedPerDay) throw new Fail(52, `ADD: quota ${def.name} ${used}/${def.filedPerDay} today`);
+  if (by !== undefined) {
+    const used = filedToday(readLedger(ctx), repo.nameWithOwner, def.name, ctx.now());
+    if (used >= def.filedPerDay) throw new Fail(52, `ADD: quota ${def.name} ${used}/${def.filedPerDay} today`);
+  }
   const body = `${input.body.trim()}\n\n_Filed by the factory (${by ?? "owner session"})._`;
   const created = await adapter.create({ ...input, body });
   appendLedger(ctx, { repo: repo.nameWithOwner, sink: def.name, ref: created.ref, event: "added", by });
