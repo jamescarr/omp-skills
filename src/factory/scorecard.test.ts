@@ -1,10 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Ctx, pathsFor } from "./ctx.ts";
 import {
   itemLinked,
   median,
   parseSession,
   redHours,
   type RunRow,
+  scorecardCommand,
   summarizeNotifyLog,
   summarizeSinkLedger,
 } from "./scorecard.ts";
@@ -189,5 +194,83 @@ describe("summarizeNotifyLog", () => {
       .map((row) => JSON.stringify(row))
       .join("\n");
     expect(summarizeNotifyLog(log, NOW - 7 * 86_400_000)).toEqual({ fuelStops: 1, alerts: 1 });
+  });
+});
+
+describe("scorecardCommand scores table", () => {
+  const temps: string[] = [];
+  afterEach(() => {
+    for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** A home with no registered repositories, no sessions, and `gh search prs` returning no drafts. */
+  function ctxWithScores(rows: object[]): Ctx {
+    const home = mkdtempSync(join(tmpdir(), "scorecard-"));
+    temps.push(home);
+    if (rows.length > 0) {
+      const state = join(home, ".local", "state", "factory");
+      mkdirSync(state, { recursive: true });
+      writeFileSync(join(state, "scores.jsonl"), `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`);
+    }
+    return {
+      exec: async (cmd, args) =>
+        cmd === "gh" && args[0] === "search"
+          ? { code: 0, stdout: "[]", stderr: "" }
+          : { code: 1, stdout: "", stderr: `${cmd}: not scripted` },
+      env: {},
+      paths: pathsFor(home),
+      now: () => NOW,
+      sleep: async () => {},
+      progress: () => {},
+      fetch: async () => {
+        throw new Error("no network");
+      },
+      cwd: home,
+    };
+  }
+
+  const row = (over: object) => ({
+    ts: "2026-11-18T10:00:00.000Z",
+    run: "r/a",
+    worker: "plan-worker",
+    pr: null,
+    scorer: "code-quality",
+    name: "Code quality",
+    label: "approve",
+    score: 1,
+    passed: true,
+    reason: "",
+    model: "m",
+    ...over,
+  });
+
+  test("no rows, no table and no low lines", async () => {
+    const outcome = await scorecardCommand([], ctxWithScores([]));
+    expect(outcome.lines.some((l) => l.startsWith("| scorer"))).toBe(false);
+    expect(outcome.lines.some((l) => l.startsWith("low:"))).toBe(false);
+    expect(outcome.lines.at(-1)).toBe("SCORECARD: 7d, 0 repos");
+  });
+
+  test("rows add a per-scorer table and the lowest grades, before the SCORECARD line", async () => {
+    const outcome = await scorecardCommand(
+      [],
+      ctxWithScores([
+        row({}),
+        row({ label: "block", score: 0.2, passed: false, pr: "https://github.com/o/r/pull/9", reason: "no test\nfor the retry path" }),
+        row({ label: "error", score: null, passed: null, reason: "boom" }),
+        row({ ts: "2026-10-01T00:00:00.000Z", label: "block", score: 0, passed: false, reason: "old" }),
+      ]),
+    );
+    const at = outcome.lines.indexOf("| scorer | scored | pass | mean |");
+    expect(at).toBeGreaterThan(0);
+    expect(outcome.lines[at - 1]).toBe("");
+    expect(outcome.lines.slice(at, at + 4)).toEqual([
+      "| scorer | scored | pass | mean |",
+      "| --- | --- | --- | --- |",
+      "| code-quality | 2 | 50% | 0.60 |",
+      "low: https://github.com/o/r/pull/9 code-quality block: no test for the retry path",
+    ]);
+    expect(outcome.lines.at(-1)).toBe("SCORECARD: 7d, 0 repos");
+    expect((outcome.json as { scores: { scorers: unknown[] } }).scores.scorers).toHaveLength(1);
   });
 });

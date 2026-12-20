@@ -16,7 +16,7 @@ Mechanical here, all in this repository and installed by `bun run sync`:
 | `/sink-loop` | `.rulesync/commands/sink-loop.md` | Works a sink (a GitHub issue list or a Linear project), five items in flight; settles every outcome back into the tracker |
 | `sink-worker` | `.rulesync/subagents/sink-worker.md` | One item end to end on the same models as `plan-worker`; opens or revises the PR, lands it by the sink's policy, records a typed outcome |
 | `factory-inspector` | `.rulesync/subagents/factory-inspector.md` | After a sink run, checks the finished work against each item's *Done when* and files follow-ups and epics into the sink |
-| `factory` CLI | `src/factory/` | Deterministic nodes: `plan-lint`, `plan-state`, `plan-pick`, `plan-import`, `sink`, `pr-land`, `main-health`, `fuel`, `notify`, `risk`, `status`, `doctor`, `gc`, `scorecard`, `brief`, `adopt` |
+| `factory` CLI | `src/factory/` | Deterministic nodes: `plan-lint`, `plan-state`, `plan-pick`, `plan-import`, `sink`, `pr-land`, `main-health`, `fuel`, `notify`, `risk`, `status`, `doctor`, `gc`, `scorecard`, `brief`, `adopt`, `score`, `bench`, `spec-check` |
 | `factory-guard` | `omp/extensions/factory-guard.ts` | Blocks `gh pr merge` and force-push in plan-workers and sink-workers; writes heartbeats |
 | `factory-sink` | `omp/extensions/factory-sink.ts` | The typed tools `sink_report` (sink-worker) and `sink_add` (factory-inspector), each calling `factory sink`; marks tracker text as data |
 | `RULES.md` | `omp/RULES.md` | Git workflow and the landing lane for every session |

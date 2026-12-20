@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { adoptCommand } from "./adopt.ts";
+import { benchCommand } from "./bench.ts";
 import { briefCommand } from "./brief.ts";
 import { type Command, type Ctx, defaultCtx, Fail } from "./ctx.ts";
 import { doctorCommand } from "./doctor.ts";
@@ -11,7 +12,9 @@ import { notifyCommand } from "./notify.ts";
 import { planLintCommand, planPickCommand, planStateCommand } from "./plan.ts";
 import { planImportCommand } from "./plan-import.ts";
 import { riskCommand } from "./risk.ts";
+import { scoreCommand } from "./score.ts";
 import { scorecardCommand } from "./scorecard.ts";
+import { specCheckCommand } from "./spec.ts";
 import { statusCommand } from "./status.ts";
 
 const COMMANDS: Record<string, Command> = {
@@ -31,6 +34,9 @@ const COMMANDS: Record<string, Command> = {
   scorecard: scorecardCommand,
   brief: briefCommand,
   adopt: adoptCommand,
+  "spec-check": specCheckCommand,
+  score: scoreCommand,
+  bench: benchCommand,
 };
 
 const USAGE = `usage: factory <${Object.keys(COMMANDS).join("|")}> [--json] [args]`;

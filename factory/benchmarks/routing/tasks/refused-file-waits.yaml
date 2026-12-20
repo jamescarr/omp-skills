@@ -1,0 +1,36 @@
+title: 6 — A refused file waits for a file being read into the same bank account
+prompt: |-
+  - [ ] **6 — A refused file waits for a file that is being read into the same bank account**
+    *Change:* `Truebook.Ledger.Statements.discard_unused/2` checks and removes inside one transaction that first locks the source's row; a read that fails there is logged.
+    *Done when:* a refusal that arrives while another transaction is writing a line of the same new bank account waits for it and then keeps the account and the line.
+    *Proof:* the command in "6." below → `{1, 1}`.
+successCriteria: |2-
+    *Done when:* a refusal that arrives while another transaction is writing a line of the same new bank account waits for it and then keeps the account and the line.
+    *Proof:* the command in "6." below → `{1, 1}`.
+
+  ### 6. A refused file waits for a file that is being read into the same bank account
+
+  Files: `lib/truebook/ledger/statements.ex`, `test/truebook/ledger/statements_test.exs`.
+
+  Why. `Statements.discard_unused/2` looks whether a bank account that a file made is empty and then destroys it, in two steps with nothing between them. A second file that was routed to the same new account can write its first records between the look and the destroy: the account goes, the records go with it (`on_delete: :delete`), and the second file's row still says it was read.
+
+  * `discard_unused/2` does its read, `unused?/2` and `discard/1` inside one `Truebook.Repo.transaction/1` whose first statement is `Repo.query!("SELECT 1 FROM integration_sources WHERE id = $1 FOR UPDATE", [Ecto.UUID.dump!(source.id)])`. It still returns `:ok` whatever happened.
+  * Why this row: a file's records are written first and each references its source (`integration_records.source_id`), so the transaction that inserts them holds the source's row `FOR KEY SHARE` until it commits. `FOR UPDATE` waits for it, and the look that follows sees the records. An insert that comes after the lock waits for the discard and then fails on the missing source; the file is tried again and routed anew (`DropHandler`, "the bank account picked for a statement is gone"). Lock no second row: a second lock can deadlock against a writer.
+  * A read that fails is logged: `{:error, error}` from the `Ash.read_one` logs `"could not look for the empty bank account of source #{source.id}: #{Exception.message(error)}"` as a warning, like `discard/1`'s.
+  * `discard_unused/2`'s `@doc` gains: "The look and the removal are one transaction that holds the source's row, so a file that is writing its records for the same source is waited for."
+  * Tests: the cases of `statements_test.exs` and `data_live_test.exs` pass as they are (the sandbox has one connection, so the wait itself is shown by the Proof); add the logged warning for a read that fails only if a failing read can be arranged without a mock, else say in the PR body that it is not tested.
+  * Proof, against the development database, where the task and the script have a connection each (on `origin/main` it prints `{0, 0}`: the account and the line are gone):
+
+    ```
+    mise exec -- mix run -e 'PRE {:ok, acc} = L.Statements.find_or_create(b, L.Statements.propose("harbor-9901.csv"), authorize?: false); t = Task.async(fn -> Truebook.Repo.transaction(fn -> Truebook.Repo.query!("SELECT 1 FROM integration_sources WHERE id = $1 FOR KEY SHARE", [Ecto.UUID.dump!(acc.source_id)]); put.(acc, nil, "-5", ~D[2025-01-03], "COFFEE"); Process.sleep(2000) end) end); Process.sleep(500); :ok = L.Statements.discard_unused(%{id: acc.source_id}, %{id: Ecto.UUID.generate(), organization_id: o.id, business_id: b.id}); Task.await(t); IO.inspect({L.BankAccount |> Ash.Query.filter(business_id == ^b.id) |> Ash.count!(authorize?: false), L.Entry |> Ash.Query.filter(business_id == ^b.id) |> Ash.count!(authorize?: false)})'
+    ```
+tags:
+  - truebook
+  - rock-solid-2d-review
+startingRepoRefs:
+  - github.com:jamescarr/truebook@3a71f0c636fa893c6bd6b88a25f18d3e4b690ccd
+x-omp:
+  planPath: docs/plans/rock-solid-2d-review.md
+  bullet: 6
+  base: main
+  pr: https://github.com/jamescarr/truebook/pull/109

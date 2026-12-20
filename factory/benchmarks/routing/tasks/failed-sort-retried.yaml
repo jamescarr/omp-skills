@@ -1,0 +1,40 @@
+title: 2 — A sort that failed is tried again as the same sort
+prompt: |-
+  - [ ] **2 — A sort that failed is tried again as the same sort** (after: 1)
+    *Change:* the `"resort"` mark stays on `Business.reading`, as released, until a run ends without raising (new `Resort.finish/1`); a run that finds a released mark releases nothing and records its read as `:sort_again`.
+    *Done when:* a run that starts with a released mark keeps a built-in's line where it is, records its read with the cause `:sort_again` and the person who asked, and leaves no mark.
+    *Proof:* the command in "2." below → `{:sort_again, true, 1, "6100", nil}`.
+successCriteria: |2-
+    *Done when:* a run that starts with a released mark keeps a built-in's line where it is, records its read with the cause `:sort_again` and the person who asked, and leaves no mark.
+    *Proof:* the command in "2." below → `{:sort_again, true, 1, "6100", nil}`.
+
+  ### 2. A sort that failed is tried again as the same sort
+
+  Files: `lib/truebook/ledger/classify.ex`, `lib/truebook/ledger/resort.ex`, `docs/product/books.md`, `test/truebook/ledger/resort_test.exs`, `test/truebook/ledger/workers/classify_test.exs`.
+
+  Why. `Classify.run/2` clears the `"resort"` mark right after `Resort.release/1`, before its stages. When the model then fails, the run raises, the job tries again, and the second run finds no mark: its read says "when new files were read" for a sort a person asked for.
+
+  * `Classify`'s private `resort/2` has three cases of `Resort.pending/1`:
+    * a mark with `"released" => true`: nothing is released; the result is `{:sort_again, mark["by"]}`;
+    * any other mark: `Resort.release/1`, then `Ingest.mark(business_id, %{"resort" => Map.put(mark, "released", true)})`, then `{:sort_again, mark["by"]}`;
+    * none: `{cause, nil}`, as today.
+  * New `Resort.finish(business_id) :: :ok`, called by `Classify.run/2` after its stages returned and before it marks `"finished_at"`, so never by a run that raised. It is one `Repo.update_all` on `"businesses"`: where the id is `type(^business_id, Ecto.UUID)` and `fragment("?->'resort'->>'released' = 'true'", b.reading)`, set `reading: fragment("? || '{\"resort\": null}'::jsonb", b.reading)`. One statement, so a "Sort again" a person pressed while the run worked (a mark without `"released"`) is never cleared by it: `Workers.Classify.perform/1` sees that mark and snoozes, as today. `perform/1` does not change.
+  * `Resort.pending/1` returns the mark as it is, with or without `"released"`; its `@doc`, `Resort`'s moduledoc and the last paragraph of `Classify`'s moduledoc say the above.
+  * A mark that stays released because every attempt failed is taken by the business's next run, whatever started it: that run is the sort's end, and its read is the person's.
+  * `docs/product/books.md`, "Classification", at the end of the paragraph "Sorting again", add: "A sort whose run fails after the lines were released is tried again as the same sort: nothing is released twice, and the read still says who asked *(plan 2d)*."
+  * Tests: the Proof's case; a run whose model fails (`Process.put(:fake_classify_answer, fn _groups -> {:error, :timeout} end)`, as "a model that fails raises and keeps what the file stage saved" in `test/truebook/ledger/classify_test.exs` does) leaves `Resort.pending/1` with `"released" => true`, and the next run records `:sort_again` and leaves no mark; a mark set by `Resort.run/2` while a run works survives that run's `finish/1`.
+  * Proof (on `origin/main` it prints `{:sort_again, true, 2, "6000", nil}`: the built-in's line is released again and goes to Payroll):
+
+    ```
+    mise exec -- mix run -e 'PRE op = bank.("Operating", "4417"); e = put.(op, "6100", "-5000", ~D[2025-02-14], "ADP PAYROLL 554433"); Ash.update!(e, %{classified_by: :builtin, metadata: %{"rule" => "builtin:payroll"}}, authorize?: false); put.(op, nil, "-40", ~D[2025-02-15], "CORNER CAFE"); L.Ingest.mark(b.id, %{"resort" => %{"by" => u.id, "released" => true}}); L.Classify.run(b.id); r = L.Read |> Ash.Query.filter(business_id == ^b.id) |> Ash.read_one!(authorize?: false); e = e |> Ash.reload!(authorize?: false) |> Ash.load!(:account, authorize?: false); IO.inspect({r.cause, r.requested_by_id == u.id, r.moved, e.account.code, L.Resort.pending(b.id)})'
+    ```
+tags:
+  - truebook
+  - rock-solid-2d-review
+startingRepoRefs:
+  - github.com:jamescarr/truebook@8857bce02f98a7dff572641c676f66453187ee8e
+x-omp:
+  planPath: docs/plans/rock-solid-2d-review.md
+  bullet: 2
+  base: main
+  pr: https://github.com/jamescarr/truebook/pull/114
