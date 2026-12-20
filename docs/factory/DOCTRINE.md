@@ -59,7 +59,7 @@ Taste gets more valuable as output gets cheaper: Yegge's players rejected AI art
 1. **Plan approval.** Nothing runs until a plan is committed; the plan states what exists after the last bullet.
 2. **The taste file** (`docs/product/taste.md`, written by `/taste`): audience, voice, look, the "never" list, what needs the owner's eyes. Plans quote it; UI work reads it first.
 3. **The demo bullet.** The last bullet of every plan walks a user path and attaches evidence and five "a user can now" lines. The owner reviews this, not diffs.
-4. **The retro's Decide list.** At most three yes/no or A/B questions a week, each with evidence, under "Not commits, for the owner".
+4. **The retro.** Its Proposals (at most three a week, each with evidence, each a commit he can drop) and the owner's list in its Deletions section.
 
 Everything else is mechanical or delegated.
 
@@ -69,11 +69,11 @@ Yegge's factory is bespoke to his game ("the alien face hugger"); his roles carr
 
 **Role rule.** A new long-running role is chartered only when the retro shows the same manual prompt at least three times in two weeks. Every role has a charter (`roles/<name>/CHARTER.md`) with authority limits and a log. A role whose output was not acted on for four weeks is retired.
 
-The first role, the **chief of staff**, was chartered 2026-11-19 because "are we stuck?" (10), stale drafts and red branches were already checked by hand, and retired 2026-12-20: seven briefs in its first ten days reached nobody (no webhook), then 32 scheduled runs on a model with no balance wrote none, and the owner never had an output to act on. Its deterministic half is `factory brief`; its Decide list is the retro's.
+The first role, the **chief of staff**, was chartered 2026-11-19 because "are we stuck?" (10), stale drafts and red branches were already checked by hand, and retired 2026-12-20: seven briefs in its first ten days reached nobody (no webhook), then 32 scheduled runs on a model with no balance wrote none, and the owner never had an output to act on. Its deterministic half, `factory brief`, has no scheduled consumer now: the owner runs it by hand, or it is the next deletion.
 
 The **inspector** (`roles/inspector/CHARTER.md`) was chartered on 2026-12-15 at the owner's request with the sinks architecture, not by the count: after a sink run it files the follow-up items and epics the finished work calls for, within each sink's `filed_per_day` quota. Roles file dispatchable work without approval and the brief shows what they filed.
 
-No candidate is waiting on the rule: "plan a plan-loop to…" (W48–W51) is the plan-authoring and sink-authoring skills, and "credits are back, resume" (W51, 4) is a command if it repeats.
+No candidate is waiting on the rule: "plan a plan-loop to…" (W48–W51) is the plan-authoring and sink-authoring skills, and "credits are back, resume" (W51, 3) is a command if it repeats.
 
 Tool roles:
 
