@@ -286,6 +286,8 @@ export interface Evidence {
   criteria?: string;
   prTitle?: string;
   prBody?: string;
+  /** The worker's own final answer. A benchmark trial has no pull request, so this is where it reports its proof. */
+  report?: string;
   diff?: string;
   stats: TranscriptStats;
 }
@@ -310,6 +312,9 @@ export function renderDigest(e: Evidence): string {
     out.push("", "## Pull request");
     if (e.prTitle !== undefined) out.push(e.prTitle);
     if (e.prBody !== undefined) out.push("", e.prBody.slice(0, BODY_LIMIT));
+  }
+  if (e.report !== undefined && e.report.trim() !== "") {
+    out.push("", "## Worker report", e.report.trim().slice(0, BODY_LIMIT));
   }
   out.push("", "## Diff");
   if (e.diff === undefined || e.diff.trim() === "") out.push("No diff available.");
