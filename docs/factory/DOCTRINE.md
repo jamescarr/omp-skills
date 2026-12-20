@@ -23,7 +23,7 @@ Mechanical here, all in this repository and installed by `bun run sync`:
 
 Rule: when a step is deterministic, it is a `factory` subcommand with an exit code, not a paragraph in a prompt. Agents obey mechanical constraints (governors, quotas, gates), not appeals to common sense. Cursor's version: "constraints are more effective than instructions". Stripe's Minions interleave deterministic nodes with agent nodes; so does the loop.
 
-Grown: roles (section 5). Today there are two: the chief of staff and the inspector.
+Grown: roles (section 5). Today there is one: the inspector.
 
 ## 2. Bottlenecks and their governors
 
@@ -43,7 +43,7 @@ Fuel is the first constraint ("every problem is a fuel problem"): allocate intel
 
 "Everything that you say becomes the word of law and they write it down ... append only record and nobody ever cleans it up." Over-fencing left Yegge's factory with "no legal work"; a newer model cut ~40% of it and reduced 100+ gates to 14.
 
-- `factory doctor`: read-only health (red branches, failing schedules, stale drafts, dirty or merged worktrees, failing launchd jobs, dead cron jobs, orphaned compose projects, disk, fuel, fence budget, undelivered notifications, a chief of staff that stopped writing, unsynced installs).
+- `factory doctor`: read-only health (red branches, failing schedules, stale drafts, dirty or merged worktrees, failing launchd jobs, dead cron jobs, orphaned compose projects, disk, fuel, fence budget, undelivered notifications, unsynced installs).
 - `factory gc`: dry run by default; removes merged-clean worktrees and their branches, orphaned compose projects, old heartbeats, omp blobs. Never touches a dirty worktree.
 - Fence budget (`FENCES.md`): `RULES.md` ≤ 12 bullets, guard ≤ 4 block rules. A new fence deletes one or cites a dated incident.
 - **Delete before add.** The weekly retro must propose at least one deletion, and runs on a different model than daily work: an outside reader prunes better.
@@ -59,7 +59,7 @@ Taste gets more valuable as output gets cheaper: Yegge's players rejected AI art
 1. **Plan approval.** Nothing runs until a plan is committed; the plan states what exists after the last bullet.
 2. **The taste file** (`docs/product/taste.md`, written by `/taste`): audience, voice, look, the "never" list, what needs the owner's eyes. Plans quote it; UI work reads it first.
 3. **The demo bullet.** The last bullet of every plan walks a user path and attaches evidence and five "a user can now" lines. The owner reviews this, not diffs.
-4. **The brief's Decide list.** At most three yes/no or A/B questions a day, each with evidence.
+4. **The retro.** Its Proposals (at most three a week, each with evidence, each a commit he can drop) and the owner's list in its Deletions section.
 
 Everything else is mechanical or delegated.
 
@@ -69,11 +69,11 @@ Yegge's factory is bespoke to his game ("the alien face hugger"); his roles carr
 
 **Role rule.** A new long-running role is chartered only when the retro shows the same manual prompt at least three times in two weeks. Every role has a charter (`roles/<name>/CHARTER.md`) with authority limits and a log. A role whose output was not acted on for four weeks is retired.
 
-The first role, **chief of staff** (`roles/chief-of-staff/CHARTER.md`), exists because "are we stuck?" (10), stale drafts and red branches were already checked by hand. It is read-only and sends one brief a day.
+The first role, the **chief of staff**, was chartered 2026-11-19 because "are we stuck?" (10), stale drafts and red branches were already checked by hand, and retired 2026-12-20: seven briefs in its first ten days reached nobody (no webhook), then 32 scheduled runs on a model with no balance wrote none, and the owner never had an output to act on. Its deterministic half, `factory brief`, has no scheduled consumer now: the owner runs it by hand, or it is the next deletion.
 
-The second, the **inspector** (`roles/inspector/CHARTER.md`), was chartered on 2026-12-15 at the owner's request with the sinks architecture, not by the count: after a sink run it files the follow-up items and epics the finished work calls for, within each sink's `filed_per_day` quota. Roles file dispatchable work without approval and the brief shows what they filed.
+The **inspector** (`roles/inspector/CHARTER.md`) was chartered on 2026-12-15 at the owner's request with the sinks architecture, not by the count: after a sink run it files the follow-up items and epics the finished work calls for, within each sink's `filed_per_day` quota. Roles file dispatchable work without approval and the brief shows what they filed.
 
-Candidates waiting on the rule: a CI-improver (spawned by hand twice), a plan author ("plan a plan-loop to…", ≥5).
+No candidate is waiting on the rule: "plan a plan-loop to…" (W48–W51) is the plan-authoring and sink-authoring skills, and "credits are back, resume" (W51, 3) is a command if it repeats.
 
 Tool roles:
 
