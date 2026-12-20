@@ -111,6 +111,8 @@ interface World {
   root: string;
   ctx: Ctx;
   calls: Array<{ cmd: string; args: string[]; cwd?: string }>;
+  /** The digest each judge call was given, read while its `@file` existed. */
+  judged: string[];
 }
 
 function world(opts: Options = {}): World {
@@ -134,6 +136,7 @@ function world(opts: Options = {}): World {
   writeFileSync(join(home, ".config", "factory", "repos.yml"), `repos:\n  - path: ${root}\n`);
 
   const calls: World["calls"] = [];
+  const judged: string[] = [];
   const fuel = [...(opts.fuel ?? [0.2])];
   const judgeReplies = [...(opts.judge ?? [])];
   const exec: Exec = async (cmd, args, o) => {
@@ -145,6 +148,8 @@ function world(opts: Options = {}): World {
       return ok(JSON.stringify({ reports: [{ limits: [{ id: "a", label: "Claude 7 Day", amount: { usedFraction: fraction } }] }] }));
     }
     if (cmd === "omp" && args.includes("--no-session")) {
+      const file = args.find((a) => a.startsWith("@"))?.slice(1);
+      if (file !== undefined) judged.push(readFileSync(file, "utf8"));
       return judgeReplies.shift() ?? ok(JSON.stringify({ label: args.some((a) => a.includes('"pass"')) ? "pass" : "good", reason: "judged" }));
     }
     if (cmd === "omp") {
@@ -201,7 +206,7 @@ function world(opts: Options = {}): World {
     },
     cwd: home,
   };
-  return { home, state: ctx.paths.state, spec, root, ctx, calls };
+  return { home, state: ctx.paths.state, spec, root, ctx, calls, judged };
 }
 
 const trialCalls = (w: World) => w.calls.filter((c) => c.cmd === "omp" && c.args[0] === "-p" && !c.args.includes("--no-session"));
@@ -383,6 +388,12 @@ describe("bench run trials", () => {
     expect(readFileSync(join(trial, "diff.patch"), "utf8")).toContain("+changed");
     expect(existsSync(join(trial, "repo"))).toBe(false);
     expect(judgeCalls(w)).toHaveLength(2);
+    // A trial has no pull request: the worker's own final answer is where its proof is reported, and every judge reads it.
+    expect(w.judged).toHaveLength(2);
+    for (const input of w.judged) {
+      expect(input).toContain("## Worker report\nAll done.\nRESULT: bench-done 0123abc");
+      expect(input).toContain("## Diff");
+    }
     // The judge read the diff, the criteria and the task text saved from the plan.
     expect(readFileSync(join(trial, "task.md"), "utf8")).toContain("### 1. Do it in full");
   });

@@ -230,6 +230,24 @@ describe("renderDigest", () => {
     expect(digest).not.toContain("b".repeat(6001));
   });
 
+  test("a worker report is its own section after the pull request and before the diff, cut to 6,000 characters", () => {
+    const digest = renderDigest({
+      title: "T",
+      header: [],
+      task: "x",
+      prTitle: "PR",
+      report: `  Proof printed {1, 1}.\n${"r".repeat(7000)}  `,
+      diff: "+a",
+      stats: stats([]),
+    });
+    const order = ["## Pull request", "## Worker report", "## Diff"].map((h) => digest.indexOf(h));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(digest).toContain("## Worker report\nProof printed {1, 1}.");
+    expect(digest).not.toContain("r".repeat(6000));
+    expect(renderDigest({ title: "T", header: [], task: "x", report: "  \n", stats: stats([]) })).not.toContain("## Worker report");
+  });
+
   test("omits optional sections and says when there is no diff", () => {
     const digest = renderDigest({ title: "T", header: [], task: "x", stats: stats([]) });
     expect(digest).not.toContain("## Success criteria");
