@@ -51,7 +51,7 @@ Commit your work with a message naming the bullet (`<BULLET_TEXT>` trimmed to 72
    - 10: checks failed. Read the `ERROR check … log=<path>` lines and those log files, fix in WORKTREE, rerun the step-4 checks for what you changed, commit, push, repeat 6.3. After 3 red rounds, stop with `blocked` (leave the PR open).
    - 11: BASE moved or the head changed. `git fetch origin && git merge --no-edit origin/BASE`. Resolve conflicts: in PLAN_PATH keep every `[x]` from both sides; elsewhere keep both sides' intent. If the merge brought in changes outside PLAN_PATH, rerun the step-4 checks; a merge of only PLAN_PATH changes needs no local rerun (CI runs on push). Commit, push, repeat 6.3. Only a round whose merge had conflicts counts toward the limit: after 3 such rounds, or 10 rounds of exit 11 in all, stop with `blocked: base kept moving`.
    - 12: stop with `blocked: checks never appeared on <PR url>`.
-   - 14: stop with `blocked: checks still pending after 60 minutes on <PR url>`.
+   - 14: a check is still queued or running after 60 minutes; a queued job is not a failed one. Repeat 6.3 once (a second hour). A second 14: stop with `blocked: checks still pending after 120 minutes on <PR url>`.
    - 13: merged, BASE is red. Go to 6.4.
    - 15: merged, BASE runs still pending. Go to 6.5 and report `main-pending`.
    - 20 or 21: stop with `blocked: <the LAND line>`.
@@ -69,3 +69,4 @@ End your final answer with exactly one line:
 - `RESULT: blocked <one-sentence reason>; PR <url or none>` — on blocked, leave WORKTREE and the PR in place for inspection.
 
 A `blocked` or `paused` stop is final. If you stop before step 2's handoff edit, omp's prewalk answers your first tool-free reply with a hidden "Continue task now; do not end turn here." message. That message is automatic, not from the user, and does not lift the stop: reply once more with only the same `RESULT:` line and no tool calls. That second reply ends the session. Never resume work after a `blocked` or `paused` result.
+

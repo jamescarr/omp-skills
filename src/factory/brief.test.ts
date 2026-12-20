@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Ctx, pathsFor } from "./ctx.ts";
-import { buildBrief, recentAlerts, renderBrief } from "./brief.ts";
+import { buildBrief, collectSinks, recentAlerts, renderBrief, sinksSection } from "./brief.ts";
 
 const NOW = Date.parse("2026-11-19T12:00:00Z");
 const HOUR = 3_600_000;
@@ -120,7 +120,7 @@ test("buildBrief lists own drafts oldest first and counts today's alerts", async
   const brief = await buildBrief(ctxFor());
   const titles = brief.sections.map((section) => section.title);
 
-  expect(titles).toEqual(["Stalled", "Waiting on you", "Red", "Fuel", "Clutter", "Since yesterday"]);
+  expect(titles).toEqual(["Stalled", "Waiting on you", "Red", "Fuel", "Clutter", "Sinks", "Since yesterday"]);
 
   const waiting = brief.sections[1]?.lines ?? [];
   expect(waiting.length).toBe(2);
@@ -133,7 +133,7 @@ test("buildBrief lists own drafts oldest first and counts today's alerts", async
   expect(brief.sections[2]?.lines).toEqual(["- none"]);
   expect(brief.sections[3]?.lines[0]?.startsWith("- FUEL: ok 40% Claude 7 Day")).toBe(true);
 
-  const since = brief.sections[5]?.lines ?? [];
+  const since = brief.sections[6]?.lines ?? [];
   expect(since).toContain("- 1 alerts: main red: ankusa");
 });
 
@@ -143,6 +143,66 @@ test("renderBrief keeps the chief of staff's section order as markdown", async (
   expect(lines[0]).toStartWith("# Factory brief 2026-11-19");
   expect(lines.indexOf("## Waiting on you")).toBeGreaterThan(lines.indexOf("## Stalled"));
   expect(lines.indexOf("## Red")).toBeGreaterThan(lines.indexOf("## Waiting on you"));
-  expect(lines.indexOf("## Since yesterday")).toBeGreaterThan(lines.indexOf("## Clutter"));
+  expect(lines.indexOf("## Sinks")).toBeGreaterThan(lines.indexOf("## Clutter"));
+  expect(lines.indexOf("## Since yesterday")).toBeGreaterThan(lines.indexOf("## Sinks"));
   expect(lines.join("\n")).toContain("## Fuel\n\n- FUEL: ok 40%");
+});
+
+test("sinksSection says none when no sink has a line", () => {
+  expect(sinksSection({ rows: [], waiting: [], filed: [] })).toEqual(["- none"]);
+});
+
+test("collectSinks lists only the refs the factory filed in the last day", async () => {
+  const state = pathsFor(home).state;
+  mkdirSync(state, { recursive: true });
+  writeFileSync(
+    join(state, "sink-ledger.jsonl"),
+    [
+      JSON.stringify({ ts: ago(HOUR), repo: "jamescarr/ankusa", sink: "factory", ref: "jamescarr/ankusa#40", event: "added" }),
+      JSON.stringify({ ts: ago(2 * DAY), repo: "jamescarr/ankusa", sink: "factory", ref: "jamescarr/ankusa#3", event: "added" }),
+      JSON.stringify({ ts: ago(HOUR), repo: "jamescarr/ankusa", sink: "factory", ref: "jamescarr/ankusa#41", event: "settled", outcome: "merged" }),
+    ].join("\n"),
+  );
+  const sinks = await collectSinks(ctxFor(), []);
+  expect(sinksSection(sinks)).toEqual(["- filed by the factory in the last day: jamescarr/ankusa#40"]);
+});
+
+test("collectSinks reports a repository it cannot read as unavailable", async () => {
+  const sinks = await collectSinks(ctxFor(), ["/no/such/repo"]);
+  expect(sinks.rows.length).toBe(1);
+  expect(sinks.rows[0]?.startsWith("- /no/such/repo sinks: unavailable (")).toBe(true);
+});
+
+test("collectSinks counts a dispatchable item in the built-in factory sink", async () => {
+  const root = join(home, "seed");
+  mkdirSync(root);
+  const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" });
+  const issue = {
+    number: 12,
+    title: "Add a greeting",
+    body: "*Change:* add GREETING.md.\n*Done when:* GREETING.md exists.\n*Proof:* cat GREETING.md → hello",
+    html_url: "https://github.com/jamescarr/seed/issues/12",
+    user: { login: "owner" },
+    author_association: "OWNER",
+    labels: [{ name: "factory" }],
+    assignees: [],
+    state: "open",
+    created_at: ago(DAY),
+    updated_at: ago(DAY),
+  };
+  const ctx: Ctx = {
+    ...ctxFor(),
+    exec: async (cmd, args) => {
+      const joined = args.join(" ");
+      if (cmd === "git" && args.includes("--show-toplevel")) return ok(`${root}\n`);
+      if (cmd === "git" && args.includes("show")) return { code: 128, stdout: "", stderr: "fatal: path not found" };
+      if (cmd === "gh" && args[0] === "repo") {
+        return ok(JSON.stringify({ nameWithOwner: "jamescarr/seed", defaultBranchRef: { name: "main" }, isPrivate: true }));
+      }
+      if (cmd === "gh" && joined.includes("repos/jamescarr/seed/issues")) return ok(JSON.stringify([[issue]]));
+      throw new Error(`unexpected command: ${cmd} ${joined}`);
+    },
+  };
+  const sinks = await collectSinks(ctx, [root]);
+  expect(sinks.rows).toEqual(["- jamescarr/seed factory: 1 dispatchable, 0 claimed, 0 need you, 0 blocked, 0 in review"]);
 });

@@ -12,6 +12,10 @@ import {
   registeredRepos,
 } from "./ctx.ts";
 import { readFuel } from "./fuel.ts";
+import { ghList, ghRequest, jsonOf } from "./gh.ts";
+import { CLAIMED, type Claim, allResults, committedSinks, readClaims } from "./sink.ts";
+import { linearApiKey } from "./sink-linear.ts";
+import type { RawIssue } from "./sink-github.ts";
 import { mainHealth } from "./land.ts";
 import { webhookUrl } from "./notify.ts";
 
@@ -33,6 +37,7 @@ const LOG_WINDOW = 20;
 const LOG_FAILING_MIN = 10;
 const STALE_DRAFT_MS = 7 * 86_400_000;
 const STALE_CRON_MS = 86_400_000;
+const CLAIM_STALE_MS = 2 * 3_600_000;
 const SESSION_WARN = /error|unreachable|failed|not known/i;
 
 function firstLine(text: string): string {
@@ -660,6 +665,141 @@ async function checkFences(ctx: Ctx): Promise<Row[]> {
     : [ok(`${count}/${FENCE_BUDGET} top-level rules`)];
 }
 
+/** The fields of `STATE/heartbeat/<key>.json` that claim staleness reads. */
+export interface ClaimHeartbeat {
+  state?: string;
+  since?: string;
+}
+
+export interface StaleClaim {
+  ref: string;
+  by: string;
+  /** Age of the claim; NaN when its `at` is not a timestamp. */
+  ageMs: number;
+}
+
+/**
+ * Claims whose worker is gone. A claim only rots when it is over two hours old and the worker that
+ * took it is not beating: the guard writes `STATE/heartbeat/<by>.json` for a claim's `by` exactly as
+ * it does for a plan bullet, so a missing file, a beat older than two hours, or an `ended` worker all
+ * mean the item is held by nobody and `factory sink release` should put it back in the queue.
+ */
+export function staleClaims(
+  claims: Record<string, Claim>,
+  heartbeats: Record<string, ClaimHeartbeat | undefined>,
+  nowMs: number,
+): StaleClaim[] {
+  const stale: StaleClaim[] = [];
+  for (const [ref, claim] of Object.entries(claims)) {
+    const started = Date.parse(claim.at);
+    const ageMs = Number.isNaN(started) ? Number.NaN : nowMs - started;
+    if (!Number.isNaN(ageMs) && ageMs <= CLAIM_STALE_MS) continue;
+    const beat = heartbeats[claim.by];
+    if (beat !== undefined && beat.state !== "ended") {
+      const beatAt = beat.since === undefined ? Number.NaN : Date.parse(beat.since);
+      if (!Number.isNaN(beatAt) && nowMs - beatAt <= CLAIM_STALE_MS) continue;
+    }
+    stale.push({ ref, by: claim.by, ageMs });
+  }
+  return stale.sort((a, b) => a.ref.localeCompare(b.ref));
+}
+
+function beatsFor(ctx: Ctx, keys: string[]): Record<string, ClaimHeartbeat | undefined> {
+  const beats: Record<string, ClaimHeartbeat | undefined> = {};
+  for (const key of keys) {
+    try {
+      const file = join(ctx.paths.state, "heartbeat", `${key}.json`);
+      beats[key] = JSON.parse(readFileSync(file, "utf8")) as ClaimHeartbeat;
+    } catch {
+      beats[key] = undefined;
+    }
+  }
+  return beats;
+}
+
+const UNSETTLED_MS = 3_600_000;
+
+/**
+ * Claims that hold an item nobody is working on: ledger entries whose worker stopped beating while
+ * the issue is still open, and the reverse, issues labelled `factory:claimed` in a registered repo
+ * with no ledger entry on this machine (a claim whose record was lost).
+ */
+async function checkClaims(ctx: Ctx, roots: string[]): Promise<Row[]> {
+  const claims = readClaims(ctx);
+  const refs = Object.keys(claims);
+  const by = [...new Set(refs.map((ref) => claims[ref]?.by ?? ""))].filter((key) => key !== "");
+  const stale = staleClaims(claims, beatsFor(ctx, by), ctx.now());
+  // A merged item's PR closed the issue; its leftover ledger entry is not a stuck claim.
+  const rows: Row[] = [];
+  for (const claim of stale) {
+    // A GitHub ref is `owner/name#n`; a Linear ref (`SAN-12`) has no `#`, so there is no GitHub issue to read.
+    const [repo, number] = claim.ref.split("#");
+    if (number !== undefined) {
+      const res = await ghRequest(ctx, ctx.cwd, "GET", `repos/${repo}/issues/${number}`);
+      if (res.status === 200 && jsonOf<RawIssue>(res, claim.ref).state === "closed") continue;
+    }
+    const age = Number.isNaN(claim.ageMs) ? "?" : formatAge(claim.ageMs);
+    const sink = claims[claim.ref]?.sink ?? "factory";
+    rows.push(warn(`stale claim ${claim.ref} by ${claim.by} (${age})`, `factory sink release ${sink} ${claim.ref}`));
+  }
+  for (const root of roots) {
+    let repo: GhRepo;
+    try {
+      repo = await ghRepo(ctx, root);
+    } catch {
+      continue;
+    }
+    const labelled = await ghList<RawIssue>(ctx, repo.root, `repos/${repo.nameWithOwner}/issues?state=open&labels=${CLAIMED}`);
+    for (const issue of labelled.filter((raw) => raw.pull_request === undefined)) {
+      const ref = `${repo.nameWithOwner}#${issue.number}`;
+      if (claims[ref] !== undefined) continue;
+      rows.push(warn(`${ref} is labelled ${CLAIMED} with no claim record on this machine`, `factory sink release factory ${ref}`));
+    }
+    rows.push(...(await sinkProblems(ctx, repo)));
+  }
+  rows.push(...unsettledResults(ctx, roots));
+  return rows.length > 0 ? rows : [ok(`${refs.length} claims, none stuck`)];
+}
+
+/** A committed `sinks.yml` that does not parse, and a Linear sink with no API key on this machine. */
+async function sinkProblems(ctx: Ctx, repo: GhRepo): Promise<Row[]> {
+  const committed = await committedSinks(ctx, repo);
+  const rows: Row[] = [];
+  const [first] = committed.errors;
+  if (first !== undefined) {
+    const name = /^sinks\.([^.]+)\./.exec(first)?.[1] ?? "factory";
+    rows.push(
+      fail(`${repo.nameWithOwner}: .factory/sinks.yml: ${first}`, `fix it on ${repo.base}; check with factory sink resolve ${name} --repo ${repo.root}`),
+    );
+  }
+  if (linearApiKey(ctx) === undefined) {
+    for (const def of committed.sinks.values()) {
+      if (def.kind !== "linear") continue;
+      rows.push(fail(`${repo.nameWithOwner} sink ${def.name}: no Linear API key`, "write it to ~/.config/factory/linear-api-key or set LINEAR_API_KEY"));
+    }
+  }
+  return rows;
+}
+
+/** Results a worker recorded more than an hour ago that `recover` has not settled. */
+function unsettledResults(ctx: Ctx, roots: string[]): Row[] {
+  const cutoff = ctx.now() - UNSETTLED_MS;
+  const claims = readClaims(ctx);
+  const rows: Row[] = [];
+  for (const result of allResults(ctx)) {
+    let mtimeMs: number;
+    try {
+      mtimeMs = statSync(join(ctx.paths.state, "sink-results", `${result.by}.json`)).mtimeMs;
+    } catch {
+      continue;
+    }
+    if (mtimeMs >= cutoff) continue;
+    const root = claims[result.ref]?.root ?? roots[0] ?? ctx.cwd;
+    rows.push(warn(`unsettled result ${result.ref}`, `factory sink recover ${result.sink} --repo ${root}`));
+  }
+  return rows;
+}
+
 /**
  * Delivery is the factory's only channel to the owner: a brief, alert or plan-loop table that
  * is logged but not delivered looks exactly like one nobody acted on. The newest `notify.log`
@@ -690,6 +830,36 @@ async function checkNotify(ctx: Ctx): Promise<Row[]> {
   const log = join(ctx.paths.state, "notify.log");
   const last = existsSync(log) ? tailLines(log, 1)[0] : undefined;
   return [notifyVerdict(hasWebhook, last)];
+}
+
+/** One missed daily brief; the automation runs at 07:30, so 36 h means yesterday's run wrote nothing. */
+const BRIEF_STALE_MS = 36 * 3_600_000;
+
+/**
+ * The chief of staff is a scheduled run that writes one `Factory brief <date>` row a day. The
+ * `notify` check reads delivery of the newest row of any kind, so a brief that was never written
+ * is invisible to it: 2026-11-29 to 12-06 the automation ran eight times on a model with no
+ * balance, Orca marked every run `completed`, and no row appeared. Existence is the check here.
+ */
+export function briefVerdict(rows: string[], nowMs: number): Row {
+  const fix =
+    "orca automations list, then orca automations runs --id <Factory brief>; a run marked completed whose session holds only the prompt means the model never answered: orca automations edit <id> --extra-agent-args='--model anthropic/claude-sonnet-5-5'";
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = parseJson<{ ts?: string; title?: string }>(rows[i] ?? "");
+    if (row?.title === undefined || !row.title.startsWith("Factory brief")) continue;
+    const at = row.ts === undefined ? Number.NaN : Date.parse(row.ts);
+    if (Number.isNaN(at)) return warn(`${row.title} has no readable ts in notify.log`, "inspect ~/.local/state/factory/notify.log");
+    const age = nowMs - at;
+    if (age <= BRIEF_STALE_MS) return ok(`${row.title} written ${Math.round(age / 3_600_000)}h ago`);
+    return fail(`last brief is ${row.title}, ${Math.floor(age / 86_400_000)}d ago; the chief of staff is not writing`, fix);
+  }
+  return fail("no Factory brief row in notify.log; the chief of staff has never written", fix);
+}
+
+async function checkBrief(ctx: Ctx): Promise<Row[]> {
+  const log = join(ctx.paths.state, "notify.log");
+  const rows = existsSync(log) ? readFileSync(log, "utf8").split("\n") : [];
+  return [briefVerdict(rows, ctx.now())];
 }
 
 export interface SyncFacts {
@@ -773,7 +943,9 @@ const CHECKS: Array<{ id: string; run: (ctx: Ctx, roots: string[]) => Promise<Ro
   { id: "disk", run: (ctx) => checkDisk(ctx) },
   { id: "fuel", run: (ctx) => checkFuel(ctx) },
   { id: "fences", run: (ctx) => checkFences(ctx) },
+  { id: "claims", run: checkClaims },
   { id: "notify", run: (ctx) => checkNotify(ctx) },
+  { id: "brief", run: (ctx) => checkBrief(ctx) },
   { id: "sync", run: (ctx) => checkSync(ctx) },
   { id: "review-depth", run: (ctx) => checkReviewDepth(ctx) },
 ];

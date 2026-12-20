@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Command, type Ctx, type GhRepo, formatAge, ghRepo, parseCommandArgs, registeredRepos } from "./ctx.ts";
 import { type Check, ownOpenPrs, runDoctor } from "./doctor.ts";
+import { openSink, listOpts } from "./sink-ops.ts";
 import { type StatusReport, collectStatus } from "./status.ts";
+import { committedSinks, type Item, listItems, readLedger } from "./sink.ts";
 
 export interface BriefSection {
   title: string;
@@ -123,7 +125,70 @@ function clutterSection(status: StatusReport, checks: Check[]): string[] {
   return [`- ${warns} doctor warnings`, ...oldest.map((line) => `- ${line}`)];
 }
 
-/** The six deterministic sections of the daily brief; `Decide` belongs to the chief of staff. */
+export interface SinkBrief {
+  rows: string[];
+  waiting: string[];
+  filed: string[];
+}
+
+/** Per-sink lines for one registered repository: the committed sinks plus the built-in `factory` sink when it has items. */
+async function repoSinks(ctx: Ctx, root: string): Promise<{ rows: string[]; waiting: string[] }> {
+  let nameWithOwner: string;
+  let names: string[];
+  try {
+    const repo = await ghRepo(ctx, root);
+    nameWithOwner = repo.nameWithOwner;
+    names = [...(await committedSinks(ctx, repo)).sinks.keys()];
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { rows: [`- ${root} sinks: unavailable (${message})`], waiting: [] };
+  }
+  if (!names.includes("factory")) names.push("factory");
+  const rows: string[] = [];
+  const waiting: string[] = [];
+  for (const name of names) {
+    try {
+      const open = await openSink(ctx, name, root);
+      const { items } = await listItems(ctx, open.repo, open.def, open.adapter, listOpts(ctx, open.repo));
+      if (open.def.source === "builtin" && items.every((item) => item.closed)) continue;
+      const count = (pick: (item: Item) => boolean) => items.filter(pick).length;
+      rows.push(
+        `- ${nameWithOwner} ${name}: ${count((item) => item.dispatch !== null)} dispatchable, ${count((item) => item.state === "claimed")} claimed, ${count((item) => item.state === "needs-owner")} need you, ${count((item) => item.state === "blocked")} blocked, ${count((item) => item.state === "review")} in review`,
+      );
+      for (const item of items) {
+        if (item.state === "needs-owner") waiting.push(`- ${item.ref} needs you: ${item.title} ${item.url}`);
+        if (item.state === "review" && item.pr !== null) {
+          waiting.push(`- ${item.ref} PR #${item.pr} in review: ${item.title}`);
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      rows.push(`- ${nameWithOwner} ${name}: unavailable (${message})`);
+    }
+  }
+  return { rows, waiting };
+}
+
+/** Sink state for every registered repository, plus what the factory filed in the last day. Failures become rows. */
+export async function collectSinks(ctx: Ctx, roots: string[]): Promise<SinkBrief> {
+  const parts = await Promise.all(roots.map((root) => repoSinks(ctx, root)));
+  const since = ctx.now() - DAY_MS;
+  const refs = readLedger(ctx)
+    .filter((row) => row.event === "added" && Date.parse(row.ts) >= since)
+    .map((row) => row.ref);
+  return {
+    rows: parts.flatMap((part) => part.rows),
+    waiting: parts.flatMap((part) => part.waiting),
+    filed: refs.length === 0 ? [] : [`- filed by the factory in the last day: ${refs.join(", ")}`],
+  };
+}
+
+export function sinksSection(sinks: SinkBrief): string[] {
+  const lines = [...sinks.rows, ...sinks.filed];
+  return lines.length === 0 ? ["- none"] : lines;
+}
+
+/** The seven deterministic sections of the daily brief; `Decide` belongs to the chief of staff. */
 export async function buildBrief(ctx: Ctx): Promise<Brief> {
   const roots = await registeredRepos(ctx);
   const [status, checks, merged, drafts] = await Promise.all([
@@ -134,10 +199,14 @@ export async function buildBrief(ctx: Ctx): Promise<Brief> {
   ]);
   const nowMs = ctx.now();
   const alerts = recentAlerts(ctx);
-  const waiting = drafts.prs
-    .filter((pr) => pr.isDraft)
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-    .map((pr) => `${pr.repository}#${pr.number} ${formatAge(nowMs - Date.parse(pr.createdAt))} old: ${pr.title}`);
+  const sinks = await collectSinks(ctx, roots);
+  const waiting = [
+    ...drafts.prs
+      .filter((pr) => pr.isDraft)
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+      .map((pr) => `${pr.repository}#${pr.number} ${formatAge(nowMs - Date.parse(pr.createdAt))} old: ${pr.title}`),
+    ...sinks.waiting,
+  ];
   const since = merged.map((row) =>
     Number.isNaN(row.count) ? `- ${row.repo}: merged count unavailable` : `- ${row.repo}: ${row.count} PRs merged`,
   );
@@ -154,6 +223,7 @@ export async function buildBrief(ctx: Ctx): Promise<Brief> {
     { title: "Red", lines: redSection(status, checks) },
     { title: "Fuel", lines: [`- ${status.fuel.line}`] },
     { title: "Clutter", lines: clutterSection(status, checks) },
+    { title: "Sinks", lines: sinksSection(sinks) },
     { title: "Since yesterday", lines: [...since, alertLine] },
   ];
   return { generatedAt: new Date(nowMs).toISOString(), sections };
