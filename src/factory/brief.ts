@@ -188,7 +188,7 @@ export function sinksSection(sinks: SinkBrief): string[] {
   return lines.length === 0 ? ["- none"] : lines;
 }
 
-/** The seven deterministic sections of the daily brief; `Decide` belongs to the chief of staff. */
+/** The seven deterministic sections of the brief; the `Decide` questions are the retro's. */
 export async function buildBrief(ctx: Ctx): Promise<Brief> {
   const roots = await registeredRepos(ctx);
   const [status, checks, merged, drafts] = await Promise.all([
@@ -229,7 +229,7 @@ export async function buildBrief(ctx: Ctx): Promise<Brief> {
   return { generatedAt: new Date(nowMs).toISOString(), sections };
 }
 
-/** Markdown for the chief of staff to send; one `##` heading per section. */
+/** Markdown for `factory notify`; one `##` heading per section. */
 export function renderBrief(brief: Brief): string[] {
   const lines = [`# Factory brief ${brief.generatedAt.slice(0, 10)}`];
   for (const section of brief.sections) {
