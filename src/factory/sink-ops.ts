@@ -52,7 +52,7 @@ export function csv(value: string | boolean | undefined): string[] {
 /**
  * Create an item in a sink: it needs somewhere to go (`canAdd`) and, when a role or worker files it (`by`), room in the
  * sink's daily quota. The quota bounds what the factory files without approval; an add from an owner session (no `by`)
- * is the approval, so it passes the quota and still writes the ledger row the quota and the brief count.
+ * is the approval, so it is neither refused nor counted. Its ledger row still shows in the brief.
  */
 export async function fileItem(
   ctx: Ctx,

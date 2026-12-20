@@ -312,18 +312,18 @@ describe("add", () => {
 
   test("the daily quota refuses a role with exit 52, not the owner, and a sink with nowhere to put items refuses with exit 4", async () => {
     const { fake, ctx } = setup("sinks:\n  small:\n    kind: github\n    labels: [q]\n    filed_per_day: 1\n  search:\n    kind: github\n    query: label:bug\n");
-    const first = await cli(ctx, "add", "small", "--title", "one", "--body", "Done when: a.");
+    const first = await cli(ctx, "add", "small", "--title", "one", "--body", "Done when: a.", "--by", "factory-inspector");
     expect(first.code).toBe(0);
     const role = await cli(ctx, "add", "small", "--title", "two", "--body", "Done when: b.", "--by", "factory-inspector");
     expect(role.code).toBe(52);
     expect(role.lines).toEqual(["ADD: quota small 1/1 today"]);
     expect(fake.created).toHaveLength(1);
-    // The owner's own ask is the approval the quota stands in for: it files past the limit and still counts.
+    // The owner's own ask is the approval the quota stands in for: it files past the limit and does not use a role's room.
     const owner = await cli(ctx, "add", "small", "--title", "three", "--body", "Done when: c.");
     expect(owner.code).toBe(0);
     expect(fake.created).toHaveLength(2);
     const again = await cli(ctx, "add", "small", "--title", "four", "--body", "Done when: d.", "--by", "factory-inspector");
-    expect(again.lines).toEqual(["ADD: quota small 2/1 today"]);
+    expect(again.lines).toEqual(["ADD: quota small 1/1 today"]);
 
     const nowhere = await cli(ctx, "add", "search", "--title", "x", "--body", "Done when: c.");
     expect(nowhere.code).toBe(4);

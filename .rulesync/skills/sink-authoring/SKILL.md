@@ -55,7 +55,7 @@ sinks:
 | `roles` | both | `[inspector]` | subset of `[inspector]` |
 | `filed_per_day` | both | `10` | items roles and workers may create in this sink per UTC day |
 
-Unknown keys are errors. `roles` and `filed_per_day` apply to items the factory files on its own (the inspector, a worker's follow-ups); an item the owner files from a session counts toward the day but is never refused. A sink without a label, milestone or project cannot receive new items.
+Unknown keys are errors. `roles` and `filed_per_day` apply to items the factory files on its own (the inspector, a worker's follow-ups); an item the owner files from a session is neither refused nor counted. A sink without a label, milestone or project cannot receive new items.
 
 ## An item a worker can finish
 
