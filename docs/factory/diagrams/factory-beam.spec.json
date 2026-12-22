@@ -1,0 +1,55 @@
+{
+  "title": "Factory on the BEAM (hypothesis) — from ask to merged change",
+  "legend": true,
+  "lanes": ["You", "Ingest", "Dispatch", "Govern", "Land", "Fix"],
+  "nodes": [
+    {"id": "owner", "kind": "actor", "label": "You", "lane": "You", "col": 0},
+    {"id": "runlog", "kind": "message-store", "label": "Run log\n(disk_log)", "lane": "You", "col": 2},
+    {"id": "cockpit", "kind": "service", "label": "Cockpit", "sub": "Phoenix LiveView over ETS\nNeeds you · brief", "lane": "You", "col": 3},
+    {"id": "targets", "kind": "note", "label": "Targets: a hypothesis,\nnot measurements\n\nReady item + free slot →\nagent start: under 1 s\n(today: up to a 900 s\nsleep between idle passes)\n\nCI green → merge call:\nwebhook lag + 1 paced write\n(today: up to a 30 s poll)\n\nDispatch: 0 LLM tokens\n(today: an omp -p /sink-loop\nsession per working pass)\n\nThroughput is set by fuel,\nslots and tracker writes\n(500/h), not by dispatch.", "lane": "You", "col": 7},
+
+    {"id": "tracker", "kind": "external-system", "label": "GitHub · Linear", "sub": "system of record", "lane": "Ingest", "col": 0},
+    {"id": "intake", "kind": "channel-adapter", "label": "Tracker intake", "sub": "Bandit webhooks\nbad HMAC → 401, counted\ndedupe by delivery id\nreconcile: full on boot,\nthen ETag GETs on a timer", "lane": "Ingest", "col": 1},
+    {"id": "events", "kind": "pubsub-channel", "label": "factory events", "sub": "topics: repo#pr · sink\nin memory · at-most-once\nno DLQ: events only wake;\nreaders GET current state", "tags": ["Phoenix.PubSub", ":pg"], "lane": "Ingest", "col": 2},
+
+    {"id": "readiness", "kind": "message-filter", "label": "Readiness filter", "sub": "ETS mirror of the tracker\nminus claimed · unsettled\nfreed claim → ready again", "lane": "Dispatch", "col": 3},
+    {"id": "ready", "kind": "p2p-channel", "label": "ready items", "sub": "sink order kept\nnothing moves until\na runner asks", "tags": ["GenStage", "demand-driven"], "lane": "Dispatch", "col": 4},
+    {"id": "parked", "kind": "dead-letter-channel", "label": "parked", "sub": "items after 2 crashed runs\nset blocked in the tracker\nback on owner release", "shadow": "ready"},
+    {"id": "dispatcher", "kind": "message-dispatcher", "label": "Dispatcher", "sub": "GenStage producer\nno LLM in the loop\nre-offer if unclaimed 30 s", "lane": "Dispatch", "col": 5},
+    {"id": "runners", "kind": "service", "label": "Agent runners", "sub": "tens of runs in flight\npools ask for free slots\none claim, one branch/item\nerlexec port → omp -p\npre-warmed worktrees", "badges": ["competing", "idempotent", "outbox", "bulkhead"], "lane": "Dispatch", "col": 6},
+    {"id": "claim-note", "kind": "note", "label": "No external database:\nKhepri (Raft) for decisions,\nETS for reads.\n\nA claim is a Khepri node\nthat lives as long as its\nworker (keep_while = pid).\nIts outcome row is written\nbefore the worker exits and\ndeleted once the tracker\nshows it.\n\nNo heartbeat files, no\nclaims.lock; one sweep, for\nrunners down over 10 min.", "lane": "Dispatch", "col": 7},
+
+    {"id": "governors", "kind": "control-bus", "label": "governors", "sub": "fuel stop leaves headroom\nfor runs already in flight\nresume ramps, no burst\nred main: no run, no merge\ngauges, no queue: no DLQ", "tags": ["fuel", "main-health", "slots"], "lane": "Govern", "col": 4},
+
+    {"id": "landing", "kind": "process-manager", "label": "Landing", "sub": "gen_statem per repo#pr@sha\nevents only wake it\nGET PR + checks decides\nstate timeout = same GET", "lane": "Land", "col": 5},
+    {"id": "khepri", "kind": "datastore", "label": "Khepri store", "sub": "Ra (Raft) · 3 or 5 voters\nclaims · landings · outbox\neach write: 1 transaction", "lane": "Land", "col": 6},
+    {"id": "gateway", "kind": "service", "label": "Tracker gateway", "sub": "one writer per tracker\nmerges first, 1/s, 500/h\ndrains outbox on start\nmarker check, then write\nretry-after pauses it\n5 tries, then Needs you", "badges": ["gateway", "idempotent", "retry"], "lane": "Land", "col": 7},
+
+    {"id": "fixer", "kind": "service", "label": "Fixer", "sub": "an agent run: same slots,\nfuel and claims\nclaim key fix:repo#pr\n≤3 rounds per PR (Khepri)\nnever merges", "badges": ["idempotent", "retry"], "lane": "Fix", "col": 4}
+  ],
+  "edges": [
+    {"from": "owner", "to": "tracker", "type": "command", "message": "Ask", "label": "Done when / Proof"},
+    {"from": "tracker", "to": "intake", "type": "event", "message": "Webhook"},
+    {"from": "intake", "to": "tracker", "kind": "rpc", "message": "conditional GET", "label": "reconcile"},
+    {"from": "intake", "to": "events", "type": "event", "message": "ItemChanged · PrChanged", "label": "MainHealthChanged"},
+    {"from": "events", "to": "runlog", "kind": "tap", "label": ":telemetry"},
+    {"from": "events", "to": "cockpit", "type": "event", "message": "ItemChanged · PrChanged"},
+    {"from": "runlog", "to": "cockpit", "kind": "data", "label": "brief · scorecard"},
+    {"from": "cockpit", "to": "owner", "type": "document", "message": "Needs you", "label": "risk:high · one question", "route": "above"},
+    {"from": "events", "to": "readiness", "type": "event", "message": "ItemChanged"},
+    {"from": "readiness", "to": "ready", "type": "document", "message": "Ready item"},
+    {"from": "ready", "to": "dispatcher", "type": "document", "message": "Ready item"},
+    {"from": "events", "to": "governors", "type": "event", "message": "MainHealthChanged"},
+    {"from": "governors", "to": "dispatcher", "kind": "control", "label": "pause / resume"},
+    {"from": "governors", "to": "landing", "kind": "control", "label": "hold merges"},
+    {"from": "dispatcher", "to": "runners", "type": "command", "message": "Run item"},
+    {"from": "runners", "to": "dispatcher", "message": "ask(n)", "label": "demand", "style": "dashed"},
+    {"from": "runners", "to": "khepri", "kind": "data", "message": "claim · outcome + outbox", "route": "ortho"},
+    {"from": "events", "to": "landing", "type": "event", "message": "PrChanged"},
+    {"from": "fixer", "to": "landing", "type": "reply", "message": "Fix ended"},
+    {"from": "landing", "to": "fixer", "type": "command", "message": "Fix PR", "correlation": true},
+    {"from": "landing", "to": "khepri", "kind": "data", "message": "state + merge row"},
+    {"from": "khepri", "to": "gateway", "type": "command", "message": "Write tracker", "label": "outbox row · trigger wakes"},
+    {"from": "gateway", "to": "tracker", "kind": "rpc", "message": "REST / GraphQL", "label": "GET before merge · merge at the pinned head sha · settle"}
+  ]
+}
