@@ -1,0 +1,46 @@
+{
+  "title": "Factory on the BEAM (hypothesis) — runtime: nodes, supervisors, process groups",
+  "legend": true,
+  "groups": [
+    {"id": "control", "label": "control@host · one BEAM node · Factory.Supervisor (rest_for_one)", "kind": "deployment"},
+    {"id": "runner", "label": "runner@host ×N · one BEAM node per runner host · Runner.Supervisor (rest_for_one)", "kind": "deployment"}
+  ],
+  "nodes": [
+    {"id": "owner", "kind": "actor", "label": "You", "col": 0, "row": 0},
+    {"id": "github", "kind": "external-system", "label": "GitHub · Linear", "col": 0, "row": 1},
+
+    {"id": "endpoint", "kind": "service", "label": "Endpoint", "sub": "(7) Bandit · starts last\nwebhooks + LiveView\none process per request", "group": "control", "col": 1, "row": 0},
+    {"id": "pubsub", "kind": "pubsub-channel", "label": "Phoenix.PubSub", "sub": "(2) topics: repo#pr · sink\nat-most-once, only wakes", "tags": [":pg", "cluster-wide"], "group": "control", "col": 2, "row": 0},
+    {"id": "landings", "kind": "service", "label": "Landing runs", "sub": "(5) Registry, unique keys\nrouter: start if absent\nPartitionSupervisor of\nDynamicSupervisors\ngen_statem per repo#pr@sha", "group": "control", "col": 3, "row": 0},
+    {"id": "store", "kind": "datastore", "label": "Khepri store", "sub": "(1) Ra member\nprojections → ETS\ntrigger only wakes Gateway", "group": "control", "col": 4, "row": 0},
+    {"id": "tracker", "kind": "service", "label": "Tracker I/O", "sub": "(4) rest_for_one\nFinch pool → Gateways\n(one per tracker, scan\nthe outbox on start)\n→ Reconciler: owns mirror\nand ETags; full pass first", "group": "control", "col": 1, "row": 1},
+    {"id": "governors", "kind": "service", "label": "Governors", "sub": "(3) one_for_one\nFuel → :atomics\nMainHealth → ETS\npolicy: :persistent_term", "group": "control", "col": 2, "row": 1},
+    {"id": "dispatch", "kind": "service", "label": "Dispatch", "sub": "(6) readiness over mirror\nGenStage producer\nqueue: ETS ordered_set\nre-offer if unclaimed 30 s", "group": "control", "col": 4, "row": 1},
+
+    {"id": "r-store", "kind": "datastore", "label": "Khepri member", "sub": "(1) Ra voter, 3 or 5 total\nlocal ETS projections", "group": "runner", "col": 5, "row": 0},
+    {"id": "runner-note", "kind": "note", "label": "Runner.Supervisor starts\n(1) Khepri member\n(2) erlexec\n(3) worktree pool\n(4) runner pool.\nAgent runs are :temporary:\na crash frees the claim;\na 2nd crash parks the item.", "group": "runner", "col": 6, "row": 0},
+    {"id": "pool", "kind": "service", "label": "Runner pool", "sub": "(4) GenStage consumer\nmanual demand = free slots\ncancel: :temporary\nruns: DynamicSupervisor\nin :pg group :runners", "group": "runner", "col": 5, "row": 1},
+    {"id": "agent", "kind": "service", "label": "AgentRun", "sub": "one process per item\nclaims, takes a warm\nworktree, owns the port\ndeadline kills the run\noutcome needs its claim", "badges": ["bulkhead", "idempotent"], "group": "runner", "col": 6, "row": 1},
+    {"id": "omp", "kind": "external-system", "label": "omp -p", "sub": "OS process group\nkilled with its owner", "col": 7, "row": 1},
+
+    {"id": "sup-note", "kind": "note", "label": "Factory.Supervisor is\nrest_for_one, (1) first:\na crash restarts that child\nand every child after it,\nnone before it.\n\nGitHub does not redeliver\nmissed webhooks: (4) runs a\nfull reconcile on boot,\nbefore (7) accepts any.", "col": 1, "row": 2},
+    {"id": "fail-note", "kind": "note", "label": "Control node restarts:\nlandings rehydrate from\nKhepri; runner pools stay\nup (cancel: :temporary) and\nagents keep their claims.\n\nRunner host lost: claims\nheld 10 min, then deleted\nby control; items are ready\nagain. No Ra majority: no\nclaims and no merges.", "col": 4, "row": 2},
+    {"id": "dist-note", "kind": "note", "label": "Between nodes: Erlang\ndistribution only.\nGenStage demand and items,\nthe Raft log, monitors,\n:pg membership.\nNo broker, no database.", "col": 6, "row": 2}
+  ],
+  "edges": [
+    {"from": "github", "to": "endpoint", "type": "event", "message": "Webhook"},
+    {"from": "endpoint", "to": "owner", "type": "document", "message": "Cockpit"},
+    {"from": "tracker", "to": "github", "kind": "rpc", "message": "HTTP/2", "label": "1 write/s, 500/h · ETag reads"},
+    {"from": "endpoint", "to": "pubsub", "type": "event", "message": "ItemChanged · PrChanged"},
+    {"from": "pubsub", "to": "landings", "type": "event", "message": "PrChanged"},
+    {"from": "pubsub", "to": "dispatch", "type": "event", "message": "ItemChanged"},
+    {"from": "governors", "to": "dispatch", "kind": "control", "label": "pause / resume"},
+    {"from": "landings", "to": "store", "kind": "data", "message": "one transaction", "label": "state + outbox row"},
+    {"from": "store", "to": "r-store", "kind": "data", "message": "Raft log", "label": "quorum commit"},
+    {"from": "dispatch", "to": "pool", "type": "command", "message": "Run item"},
+    {"from": "pool", "to": "dispatch", "message": "ask(n)", "label": "demand", "style": "dashed"},
+    {"from": "pool", "to": "agent", "kind": "rpc", "message": "start_child"},
+    {"from": "agent", "to": "r-store", "kind": "data", "message": "claim · outcome", "label": "keep_while = self()"},
+    {"from": "agent", "to": "omp", "kind": "rpc", "message": "exec:run_link", "label": "stdout → :telemetry"}
+  ]
+}

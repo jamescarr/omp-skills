@@ -1,0 +1,367 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4098 2311" width="4098" height="2311">
+<rect x="0" y="0" width="4098" height="2311" fill="#ffffff"/>
+<text font-size="28" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="40" y="43.5">Factory on the BEAM (hypothesis) — from ask to merged change</tspan></text>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="start" dominant-baseline="hanging"><tspan x="40" y="172.75">You</tspan></text>
+<polyline points="40,492 4058,492" stroke="#ced4da" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="start" dominant-baseline="hanging"><tspan x="40" y="513.75">Ingest</tspan></text>
+<polyline points="40,703 4058,703" stroke="#ced4da" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="start" dominant-baseline="hanging"><tspan x="40" y="724.75">Dispatch</tspan></text>
+<polyline points="40,1114 4058,1114" stroke="#ced4da" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="start" dominant-baseline="hanging"><tspan x="40" y="1135.75">Govern</tspan></text>
+<polyline points="40,1293 4058,1293" stroke="#ced4da" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="start" dominant-baseline="hanging"><tspan x="40" y="1314.75">Land</tspan></text>
+<polyline points="40,1512 4058,1512" stroke="#ced4da" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="start" dominant-baseline="hanging"><tspan x="40" y="1533.75">Fix</tspan></text>
+<ellipse cx="222" cy="322" rx="70" ry="32" stroke="#1e1e1e" stroke-width="2" fill="#e7f5ff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="222" y="314.75">You</tspan></text>
+<ellipse cx="1224" cy="354" rx="70" ry="8" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<rect x="1154" y="290" width="140" height="64" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1224" y="305.75">Run log</tspan><tspan x="1224" y="323.25">(disk_log)</tspan></text>
+<ellipse cx="1224" cy="290" rx="70" ry="8" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<rect x="1675" y="286" width="180" height="72" rx="18" stroke="#1e1e1e" stroke-width="2" fill="#fff3bf"/>
+<text font-size="16" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1765" y="314">Cockpit</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="1765" y="367.5">Phoenix LiveView over ETS</tspan><tspan x="1765" y="382.5">Needs you · brief</tspan></text>
+<rect x="3837" y="171" width="218" height="301" stroke="#1e1e1e" stroke-width="1" fill="#fff9db"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="3842" y="177.5">Targets: a hypothesis,</tspan><tspan x="3842" y="192.5">not measurements</tspan><tspan x="3842" y="207.5"></tspan><tspan x="3842" y="222.5">Ready item + free slot →</tspan><tspan x="3842" y="237.5">agent start: under 1 s</tspan><tspan x="3842" y="252.5">(today: up to a 900 s</tspan><tspan x="3842" y="267.5">sleep between idle passes)</tspan><tspan x="3842" y="282.5"></tspan><tspan x="3842" y="297.5">CI green → merge call:</tspan><tspan x="3842" y="312.5">webhook lag + 1 paced write</tspan><tspan x="3842" y="327.5">(today: up to a 30 s poll)</tspan><tspan x="3842" y="342.5"></tspan><tspan x="3842" y="357.5">Dispatch: 0 LLM tokens</tspan><tspan x="3842" y="372.5">(today: an omp -p /sink-loop</tspan><tspan x="3842" y="387.5">session per working pass)</tspan><tspan x="3842" y="402.5"></tspan><tspan x="3842" y="417.5">Throughput is set by fuel,</tspan><tspan x="3842" y="432.5">slots and tracker writes</tspan><tspan x="3842" y="447.5">(500/h), not by dispatch.</tspan></text>
+<rect x="132" y="512" width="180" height="72" rx="18" stroke="#1e1e1e" stroke-width="2" stroke-dasharray="8 6" fill="#f8f9fa"/>
+<text font-size="16" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="222" y="540">GitHub · Linear</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="222" y="593.5">system of record</tspan></text>
+<rect x="687" y="516" width="96" height="64" stroke="#1e1e1e" stroke-width="2" fill="#d3f9d8"/>
+<rect x="693" y="526" width="20" height="44" stroke="#1e1e1e" stroke-width="1" fill="#ffec99"/>
+<polygon points="719,526 739,532 739,564 719,570 719,526" stroke="#1e1e1e" stroke-width="1" fill="#c5f6fa"/>
+<polyline points="743,548 759,548" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<line x1="743" y1="548" x2="751.66" y2="553" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="743" y1="548" x2="751.66" y2="543" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="759" y1="548" x2="750.34" y2="543" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="759" y1="548" x2="750.34" y2="553" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="763" y="540" width="14" height="16" stroke="#1e1e1e" stroke-width="1" fill="#adb5bd"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="735" y="589.75">Tracker intake</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="735" y="609.5">Bandit webhooks</tspan><tspan x="735" y="624.5">bad HMAC → 401, counted</tspan><tspan x="735" y="639.5">dedupe by delivery id</tspan><tspan x="735" y="654.5">reconcile: full on boot,</tspan><tspan x="735" y="669.5">then ETag GETs on a timer</tspan></text>
+<rect x="1109" y="530" width="230" height="36" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<ellipse cx="1339" cy="548" rx="12" ry="18" stroke="#1e1e1e" stroke-width="2" fill="#f1f3f5"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="1119" y="542.38">PUB-SUB · Phoenix.PubSub · :pg</tspan></text>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1230" y="575.75">factory events</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="1230" y="595.5">topics: repo#pr · sink</tspan><tspan x="1230" y="610.5">in memory · at-most-once</tspan><tspan x="1230" y="625.5">no DLQ: events only wake;</tspan><tspan x="1230" y="640.5">readers GET current state</tspan></text>
+<rect x="1717" y="812" width="96" height="64" stroke="#1e1e1e" stroke-width="2" fill="#d3f9d8"/>
+<polygon points="1741,826 1789,826 1770,846 1770,864 1760,864 1760,846 1741,826" stroke="#1e1e1e" stroke-width="1" fill="#adb5bd"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1765.5" y="885.75">Readiness filter</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="1765" y="905.5">ETS mirror of the tracker</tspan><tspan x="1765" y="920.5">minus claimed · unsettled</tspan><tspan x="1765" y="935.5">freed claim → ready again</tspan></text>
+<rect x="2109" y="826" width="230" height="36" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<ellipse cx="2339" cy="844" rx="12" ry="18" stroke="#1e1e1e" stroke-width="2" fill="#f1f3f5"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="2119" y="838.38">P2P · GenStage · demand-driven</tspan></text>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2230.5" y="871.75">ready items</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="2230.5" y="891.5">sink order kept</tspan><tspan x="2230.5" y="906.5">nothing moves until</tspan><tspan x="2230.5" y="921.5">a runner asks</tspan></text>
+<rect x="2765" y="812" width="96" height="64" stroke="#1e1e1e" stroke-width="2" fill="#d3f9d8"/>
+<polyline points="2771,844 2797,844" stroke="#868e96" stroke-width="2" fill="none"/>
+<polygon points="2797,844 2786.61,838 2786.61,850" fill="#868e96" stroke="#868e96" stroke-width="1"/>
+<polyline points="2811,844 2831,828" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polyline points="2811,844 2831,844" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polyline points="2811,844 2831,860" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<rect x="2799" y="838" width="12" height="12" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<polygon points="2836,823 2841,828 2836,833 2831,828" stroke="#1e1e1e" stroke-width="1" fill="#1e1e1e"/>
+<polygon points="2836,839 2841,844 2836,849 2831,844" stroke="#1e1e1e" stroke-width="1" fill="#1e1e1e"/>
+<polygon points="2836,855 2841,860 2836,865 2831,860" stroke="#1e1e1e" stroke-width="1" fill="#1e1e1e"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2813" y="885.75">Dispatcher</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="2813" y="905.5">GenStage producer</tspan><tspan x="2813" y="920.5">no LLM in the loop</tspan><tspan x="2813" y="935.5">re-offer if unclaimed 30 s</tspan></text>
+<rect x="3227" y="820" width="315" height="72" rx="18" stroke="#1e1e1e" stroke-width="2" fill="#fff3bf"/>
+<rect x="3221" y="814" width="315" height="72" rx="18" stroke="#1e1e1e" stroke-width="2" fill="#fff3bf"/>
+<rect x="3215" y="808" width="315" height="72" rx="18" stroke="#1e1e1e" stroke-width="2" fill="#fff3bf"/>
+<text font-size="16" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3372.5" y="836">Agent runners</tspan></text>
+<rect x="3227" y="799" width="72" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3263" y="802.38">competing</tspan></text>
+<rect x="3305" y="799" width="78" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3344" y="802.38">idempotent</tspan></text>
+<rect x="3389" y="799" width="52" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3415" y="802.38">outbox</tspan></text>
+<rect x="3447" y="799" width="65" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3479.5" y="802.38">bulkhead</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="3373" y="901.5">tens of runs in flight</tspan><tspan x="3373" y="916.5">pools ask for free slots</tspan><tspan x="3373" y="931.5">one claim, one branch/item</tspan><tspan x="3373" y="946.5">erlexec port → omp -p</tspan><tspan x="3373" y="961.5">pre-warmed worktrees</tspan></text>
+<rect x="3837" y="723" width="218" height="241" stroke="#1e1e1e" stroke-width="1" fill="#fff9db"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="3842" y="729.5">No external database:</tspan><tspan x="3842" y="744.5">Khepri (Raft) for decisions,</tspan><tspan x="3842" y="759.5">ETS for reads.</tspan><tspan x="3842" y="774.5"></tspan><tspan x="3842" y="789.5">A claim is a Khepri node</tspan><tspan x="3842" y="804.5">that lives as long as its</tspan><tspan x="3842" y="819.5">worker (keep_while = pid).</tspan><tspan x="3842" y="834.5">Its outcome row is written</tspan><tspan x="3842" y="849.5">before the worker exits and</tspan><tspan x="3842" y="864.5">deleted once the tracker</tspan><tspan x="3842" y="879.5">shows it.</tspan><tspan x="3842" y="894.5"></tspan><tspan x="3842" y="909.5">No heartbeat files, no</tspan><tspan x="3842" y="924.5">claims.lock; one sweep, for</tspan><tspan x="3842" y="939.5">runners down over 10 min.</tspan></text>
+<rect x="2089" y="1134" width="270" height="36" stroke="#1e1e1e" stroke-width="2" stroke-dasharray="8 6" fill="#dee2e6"/>
+<ellipse cx="2359" cy="1152" rx="12" ry="18" stroke="#1e1e1e" stroke-width="2" fill="#f1f3f5"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="2099" y="1146.38">CONTROL · fuel · main-health · slots</tspan></text>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2230" y="1179.75">governors</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="2230" y="1199.5">fuel stop leaves headroom</tspan><tspan x="2230" y="1214.5">for runs already in flight</tspan><tspan x="2230" y="1229.5">resume ramps, no burst</tspan><tspan x="2230" y="1244.5">red main: no run, no merge</tspan><tspan x="2230" y="1259.5">gauges, no queue: no DLQ</tspan></text>
+<rect x="2765" y="1326" width="96" height="64" stroke="#1e1e1e" stroke-width="2" fill="#d3f9d8"/>
+<ellipse cx="2813" cy="1337" rx="5" ry="5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<polyline points="2813,1342 2813,1348" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polygon points="2813,1348 2821,1354 2813,1360 2805,1354" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<polyline points="2813,1360 2813,1366" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polyline points="2784,1366 2842,1366" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polyline points="2784,1366 2784,1372" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polyline points="2842,1366 2842,1372" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<rect x="2775" y="1372" width="18" height="10" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<rect x="2804" y="1372" width="18" height="10" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<rect x="2833" y="1372" width="18" height="10" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2813.5" y="1399.75">Landing</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="2813" y="1419.5">gen_statem per repo#pr@sha</tspan><tspan x="2813" y="1434.5">events only wake it</tspan><tspan x="2813" y="1449.5">GET PR + checks decides</tspan><tspan x="2813" y="1464.5">state timeout = same GET</tspan></text>
+<ellipse cx="3373" cy="1390" rx="70" ry="8" stroke="#1e1e1e" stroke-width="2" fill="#d0ebff"/>
+<rect x="3303" y="1326" width="140" height="64" stroke="#1e1e1e" stroke-width="2" fill="#d0ebff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3372.5" y="1350.75">Khepri store</tspan></text>
+<ellipse cx="3373" cy="1326" rx="70" ry="8" stroke="#1e1e1e" stroke-width="2" fill="#d0ebff"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="3373" y="1407.5">Ra (Raft) · 3 or 5 voters</tspan><tspan x="3373" y="1422.5">claims · landings · outbox</tspan><tspan x="3373" y="1437.5">each write: 1 transaction</tspan></text>
+<rect x="3834" y="1322" width="224" height="72" rx="18" stroke="#1e1e1e" stroke-width="2" fill="#fff3bf"/>
+<text font-size="16" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3946" y="1350">Tracker gateway</tspan></text>
+<rect x="3846" y="1313" width="59" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3875.5" y="1316.38">gateway</tspan></text>
+<rect x="3911" y="1313" width="78" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3950" y="1316.38">idempotent</tspan></text>
+<rect x="3995" y="1313" width="45" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="4017.5" y="1316.38">retry</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="3946.5" y="1403.5">one writer per tracker</tspan><tspan x="3946.5" y="1418.5">merges first, 1/s, 500/h</tspan><tspan x="3946.5" y="1433.5">drains outbox on start</tspan><tspan x="3946.5" y="1448.5">marker check, then write</tspan><tspan x="3946.5" y="1463.5">retry-after pauses it</tspan><tspan x="3946.5" y="1478.5">5 tries, then Needs you</tspan></text>
+<rect x="2134" y="1541" width="180" height="72" rx="18" stroke="#1e1e1e" stroke-width="2" fill="#fff3bf"/>
+<text font-size="16" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2224" y="1569">Fixer</tspan></text>
+<rect x="2146" y="1532" width="78" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2185" y="1535.38">idempotent</tspan></text>
+<rect x="2230" y="1532" width="45" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2252.5" y="1535.38">retry</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="2224" y="1622.5">an agent run: same slots,</tspan><tspan x="2224" y="1637.5">fuel and claims</tspan><tspan x="2224" y="1652.5">claim key fix:repo#pr</tspan><tspan x="2224" y="1667.5">≤3 rounds per PR (Khepri)</tspan><tspan x="2224" y="1682.5">never merges</tspan></text>
+<rect x="2140" y="951" width="168" height="36" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<ellipse cx="2308" cy="969" rx="12" ry="18" stroke="#1e1e1e" stroke-width="2" fill="#f1f3f5"/>
+<polygon points="2224,993 2236,993 2244,1001 2244,1013 2236,1021 2224,1021 2216,1013 2216,1001 2224,993" stroke="#c92a2a" stroke-width="1" fill="#ff6b6b"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="2150" y="963.38">DLQ</tspan></text>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2230.5" y="1030.75">parked</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#5c5f66" text-anchor="middle" dominant-baseline="hanging"><tspan x="2230" y="1050.5">items after 2 crashed runs</tspan><tspan x="2230" y="1065.5">set blocked in the tracker</tspan><tspan x="2230" y="1080.5">back on owner release</tspan></text>
+<polyline points="222,355 222,511" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<polygon points="222,511 228,500.61 216,500.61" fill="#1e1e1e" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="151" y="416" width="143" height="35" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="222.5" y="417.75">«C» Ask</tspan><tspan x="222.5" y="435.25">Done when / Proof</tspan></text>
+<polyline points="313,530 550,530 686,530" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="686" y1="530" x2="677.34" y2="525" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="686" y1="530" x2="677.34" y2="535" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="504" y="521" width="93" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="550.5" y="522.75">«E» Webhook</tspan></text>
+<polyline points="686,563 629,563 629,566 409,566 408,566 407,566 313,566" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<line x1="313" y1="566" x2="321.66" y2="571" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="313" y1="566" x2="321.66" y2="561" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="346" y="549" width="126" height="35" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="409" y="550.75">conditional GET</tspan><tspan x="409" y="568.25">reconcile</tspan></text>
+<polyline points="784,548 1108,548" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="1108" y1="548" x2="1099.34" y2="543" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="1108" y1="548" x2="1099.34" y2="553" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="833" y="531" width="227" height="35" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="946.5" y="532.75">«E» ItemChanged · PrChanged</tspan><tspan x="946.5" y="550.25">MainHealthChanged</tspan></text>
+<polyline points="1224,529 1224,355" stroke="#1e1e1e" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<circle cx="1224" cy="529" r="3" fill="#1e1e1e"/>
+<line x1="1224" y1="355" x2="1219" y2="363.66" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="1224" y1="355" x2="1229" y2="363.66" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="1182" y="433" width="84" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1224" y="434.75">:telemetry</tspan></text>
+<polyline points="1352,535 1367,535 1367,340 1520,340 1521,340 1522,340 1674,340" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="1674" y1="340" x2="1665.34" y2="335" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="1674" y1="340" x2="1665.34" y2="345" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="1407" y="331" width="227" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1520.5" y="332.75">«E» ItemChanged · PrChanged</tspan></text>
+<polyline points="1295,322 1674,322" stroke="#1e1e1e" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<line x1="1674" y1="322" x2="1665.34" y2="317" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="1674" y1="322" x2="1665.34" y2="327" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="1413" y="313" width="143" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1484.5" y="314.75">brief · scorecard</tspan></text>
+<polyline points="1765,285 1765,114 222,114 222,289" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="222" y1="289" x2="227" y2="280.34" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="222" y1="289" x2="217" y2="280.34" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="893" y="97" width="202" height="35" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="994" y="98.75">«D» Needs you</tspan><tspan x="994" y="116.25">risk:high · one question</tspan></text>
+<polyline points="1352,544 1375,544 1375,844 1521,844 1522,844 1523,844 1716,844" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="1716" y1="844" x2="1707.34" y2="839" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="1716" y1="844" x2="1707.34" y2="849" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="1458" y="835" width="126" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1521" y="836.75">«E» ItemChanged</tspan></text>
+<polyline points="1814,844 2108,844" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="2108" y1="844" x2="2099.34" y2="839" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="2108" y1="844" x2="2099.34" y2="849" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="1902" y="835" width="118" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1961" y="836.75">«D» Ready item</tspan></text>
+<polyline points="2352,844 2611,844 2764,844" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="2764" y1="844" x2="2755.34" y2="839" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="2764" y1="844" x2="2755.34" y2="849" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="2552" y="835" width="118" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2611" y="836.75">«D» Ready item</tspan></text>
+<polyline points="1352,552 1383,552 1383,1152 1959,1152 1960,1152 1961,1152 2088,1152" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="2088" y1="1152" x2="2079.34" y2="1147" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="2088" y1="1152" x2="2079.34" y2="1157" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="1871" y="1143" width="177" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1959.5" y="1144.75">«E» MainHealthChanged</tspan></text>
+<polyline points="2372,1145 2387,1145 2387,866 2611,866 2612,866 2613,866 2764,866" stroke="#868e96" stroke-width="1" stroke-dasharray="8 6" fill="none"/>
+<line x1="2764" y1="861" x2="2764" y2="871" stroke="#868e96" stroke-width="1"/>
+<rect x="2552" y="857" width="118" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2611" y="858.75">pause / resume</tspan></text>
+<polyline points="2372,1159 2403,1159 2403,1349 2624,1349 2625,1349 2626,1349 2764,1349" stroke="#868e96" stroke-width="1" stroke-dasharray="8 6" fill="none"/>
+<line x1="2764" y1="1344" x2="2764" y2="1354" stroke="#868e96" stroke-width="1"/>
+<rect x="2578" y="1340" width="93" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2624.5" y="1341.75">hold merges</tspan></text>
+<polyline points="2862,831 3116,831 3214,831" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<polygon points="3214,831 3203.61,825 3203.61,837" fill="#1e1e1e" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="3066" y="822" width="101" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3116.5" y="823.75">«C» Run item</tspan></text>
+<polyline points="3214,859 3199,859 3199,870 2966,870 2965,870 2964,870 2862,870" stroke="#1e1e1e" stroke-width="2" stroke-dasharray="8 6" fill="none"/>
+<line x1="2862" y1="870" x2="2870.66" y2="875" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="2862" y1="870" x2="2870.66" y2="865" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="2941" y="853" width="51" height="35" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2966.5" y="854.75">ask(n)</tspan><tspan x="2966.5" y="872.25">demand</tspan></text>
+<polyline points="3543,844 3558,844 3558,1336 3444,1336" stroke="#1e1e1e" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<line x1="3444" y1="1336" x2="3452.66" y2="1341" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="3444" y1="1336" x2="3452.66" y2="1331" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="3457" y="1081" width="202" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3558" y="1082.75">claim · outcome + outbox</tspan></text>
+<polyline points="1352,561 1391,561 1391,1332 2615,1332 2616,1332 2617,1332 2764,1332" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="2764" y1="1332" x2="2755.34" y2="1327" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="2764" y1="1332" x2="2755.34" y2="1337" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="2560" y="1323" width="110" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2615" y="1324.75">«E» PrChanged</tspan></text>
+<polyline points="2315,1565 2395,1565 2395,1366 2615,1366 2616,1366 2617,1366 2764,1366" stroke="#1e1e1e" stroke-width="2" stroke-dasharray="8 6" fill="none"/>
+<line x1="2764" y1="1366" x2="2755.34" y2="1361" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="2764" y1="1366" x2="2755.34" y2="1371" stroke="#1e1e1e" stroke-width="2"/>
+<rect x="2560" y="1357" width="110" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2615" y="1358.75">«R» Fix ended</tspan></text>
+<polyline points="2764,1384 2703,1384 2703,1588 2478,1588 2477,1588 2476,1588 2315,1588" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<polygon points="2315,1588 2325.39,1594 2325.39,1582" fill="#1e1e1e" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="2436" y="1571" width="84" height="35" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2478" y="1572.75">«C» Fix PR</tspan><tspan x="2478" y="1590.25">corr-id</tspan></text>
+<polyline points="2862,1358 3095,1358 3302,1358" stroke="#1e1e1e" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<line x1="3302" y1="1358" x2="3293.34" y2="1353" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="3302" y1="1358" x2="3293.34" y2="1363" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="3024" y="1349" width="143" height="18" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3095.5" y="1350.75">state + merge row</tspan></text>
+<polyline points="3444,1359 3683,1359 3833,1359" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<polygon points="3833,1359 3822.61,1353 3822.61,1365" fill="#1e1e1e" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="3574" y="1342" width="219" height="35" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="3683.5" y="1343.75">«C» Write tracker</tspan><tspan x="3683.5" y="1361.25">outbox row · trigger wakes</tspan></text>
+<polyline points="3853,1395 3853,1753 154,1753 154,585" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<line x1="154" y1="585" x2="149" y2="593.66" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="154" y1="585" x2="159" y2="593.66" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="1768" y="1736" width="471" height="35" fill="#ffffff"/>
+<text font-size="14" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="2003.5" y="1737.75">REST / GraphQL</tspan><tspan x="2003.5" y="1755.25">GET before merge · merge at the pinned head sha · settle</tspan></text>
+<polyline points="2150,863 2150,950" stroke="#c92a2a" stroke-width="1" stroke-dasharray="8 6" fill="none"/>
+<line x1="2150" y1="950" x2="2155" y2="941.34" stroke="#c92a2a" stroke-width="1"/>
+<line x1="2150" y1="950" x2="2145" y2="941.34" stroke="#c92a2a" stroke-width="1"/>
+<rect x="40" y="1839" width="1240" height="432" rx="8" stroke="#bbb" stroke-width="2" fill="none"/>
+<text x="40" y="1833" font-size="14" font-family="Helvetica, Arial, sans-serif" fill="#999">Legend</text>
+<rect x="64" y="1869" width="90" height="36" rx="9" stroke="#1e1e1e" stroke-width="2" fill="#fff3bf"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="164" y="1880.5">Application</tspan></text>
+<rect x="368" y="1869" width="90" height="36" rx="9" stroke="#1e1e1e" stroke-width="2" stroke-dasharray="8 6" fill="#f8f9fa"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="468" y="1880.5">External system</tspan></text>
+<ellipse cx="707" cy="1887" rx="35" ry="16" stroke="#1e1e1e" stroke-width="2" fill="#e7f5ff"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="752" y="1880.5">Actor</tspan></text>
+<ellipse cx="1011" cy="1903" rx="35" ry="4" stroke="#1e1e1e" stroke-width="2" fill="#d0ebff"/>
+<rect x="976" y="1871" width="70" height="32" stroke="#1e1e1e" stroke-width="2" fill="#d0ebff"/>
+<ellipse cx="1011" cy="1871" rx="35" ry="4" stroke="#1e1e1e" stroke-width="2" fill="#d0ebff"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="1056" y="1880.5">Data store</tspan></text>
+<ellipse cx="99" cy="1951" rx="35" ry="4" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<rect x="64" y="1919" width="70" height="32" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<ellipse cx="99" cy="1919" rx="35" ry="4" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="144" y="1928.5">Message Store</tspan></text>
+<rect x="368" y="1923" width="80" height="23" stroke="#1e1e1e" stroke-width="1" fill="#fff9db"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="458" y="1928.5">Note</tspan></text>
+<rect x="672" y="1926" width="84" height="18" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<ellipse cx="756" cy="1935" rx="6" ry="9" stroke="#1e1e1e" stroke-width="2" fill="#f1f3f5"/>
+<text font-size="9" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="677" y="1930.12">P2P</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="772" y="1928.5">Point-to-Point Channel</tspan></text>
+<rect x="976" y="1926" width="84" height="18" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<ellipse cx="1060" cy="1935" rx="6" ry="9" stroke="#1e1e1e" stroke-width="2" fill="#f1f3f5"/>
+<text font-size="9" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="981" y="1930.12">PUB-SUB</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="1076" y="1928.5">Publish-Subscribe Channel</tspan></text>
+<rect x="64" y="1965" width="84" height="18" stroke="#1e1e1e" stroke-width="2" fill="#dee2e6"/>
+<ellipse cx="148" cy="1974" rx="6" ry="9" stroke="#1e1e1e" stroke-width="2" fill="#f1f3f5"/>
+<polygon points="106,1986 112,1986 116,1990 116,1996 112,2000 106,2000 102,1996 102,1990 106,1986" stroke="#c92a2a" stroke-width="1" fill="#ff6b6b"/>
+<text font-size="9" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="69" y="1969.12">DLQ</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="164" y="1976.5">Dead Letter Channel</tspan></text>
+<rect x="368" y="1974" width="84" height="18" stroke="#1e1e1e" stroke-width="2" stroke-dasharray="8 6" fill="#dee2e6"/>
+<ellipse cx="452" cy="1983" rx="6" ry="9" stroke="#1e1e1e" stroke-width="2" fill="#f1f3f5"/>
+<text font-size="9" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="373" y="1978.12">CONTROL</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="468" y="1976.5">Control Bus</tspan></text>
+<rect x="672" y="1967" width="48" height="32" stroke="#1e1e1e" stroke-width="2" fill="#d3f9d8"/>
+<polygon points="684,1974 708,1974 699,1984 699,1993 694,1993 694,1984 684,1974" stroke="#1e1e1e" stroke-width="1" fill="#adb5bd"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="730" y="1976.5">Message Filter</tspan></text>
+<rect x="976" y="1967" width="48" height="32" stroke="#1e1e1e" stroke-width="2" fill="#d3f9d8"/>
+<ellipse cx="1000.5" cy="1972.5" rx="2.5" ry="2.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<polyline points="1000,1975 1000,1978" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polygon points="1000,1978 1004,1981 1000,1984 996,1981" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<polyline points="1000,1984 1000,1987" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polyline points="986,1987 1015,1987" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polyline points="986,1987 986,1990" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polyline points="1015,1987 1015,1990" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<rect x="981" y="1990" width="9" height="5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<rect x="996" y="1990" width="9" height="5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<rect x="1010" y="1990" width="9" height="5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="1034" y="1976.5">Process Manager</tspan></text>
+<rect x="64" y="2015" width="48" height="32" stroke="#1e1e1e" stroke-width="2" fill="#d3f9d8"/>
+<polyline points="67,2031 80,2031" stroke="#868e96" stroke-width="2" fill="none"/>
+<polygon points="80,2031 69.61,2025 69.61,2037" fill="#868e96" stroke="#868e96" stroke-width="1"/>
+<polyline points="87,2031 97,2023" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polyline points="87,2031 97,2031" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<polyline points="87,2031 97,2039" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<rect x="81" y="2028" width="6" height="6" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<polygon points="99.5,2020 102,2022.5 99.5,2025 97,2022.5" stroke="#1e1e1e" stroke-width="1" fill="#1e1e1e"/>
+<polygon points="99.5,2028 102,2030.5 99.5,2033 97,2030.5" stroke="#1e1e1e" stroke-width="1" fill="#1e1e1e"/>
+<polygon points="99.5,2036 102,2038.5 99.5,2041 97,2038.5" stroke="#1e1e1e" stroke-width="1" fill="#1e1e1e"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="122" y="2024.5">Message Dispatcher</tspan></text>
+<rect x="368" y="2015" width="48" height="32" stroke="#1e1e1e" stroke-width="2" fill="#d3f9d8"/>
+<rect x="371" y="2020" width="10" height="22" stroke="#1e1e1e" stroke-width="1" fill="#ffec99"/>
+<polygon points="384,2020 394,2023 394,2039 384,2042 384,2020" stroke="#1e1e1e" stroke-width="1" fill="#c5f6fa"/>
+<polyline points="396,2031 404,2031" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<line x1="396" y1="2031" x2="404.66" y2="2036" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="396" y1="2031" x2="404.66" y2="2026" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="404" y1="2031" x2="395.34" y2="2026" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="404" y1="2031" x2="395.34" y2="2036" stroke="#1e1e1e" stroke-width="1"/>
+<rect x="406" y="2027" width="7" height="8" stroke="#1e1e1e" stroke-width="1" fill="#adb5bd"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="426" y="2024.5">Channel Adapter</tspan></text>
+<rect x="672" y="2022" width="59" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="701.5" y="2025.38">gateway</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="741" y="2024.5">— Messaging Gateway</tspan></text>
+<rect x="976" y="2022" width="52" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="1002" y="2025.38">outbox</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="1038" y="2024.5">— Transactional Outbox</tspan></text>
+<rect x="64" y="2070" width="72" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="100" y="2073.38">competing</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="146" y="2072.5">— Competing Consumers</tspan></text>
+<rect x="368" y="2070" width="78" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="407" y="2073.38">idempotent</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="456" y="2072.5">— Idempotent Receiver</tspan></text>
+<rect x="672" y="2070" width="65" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="704.5" y="2073.38">bulkhead</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="747" y="2072.5">— Bulkhead</tspan></text>
+<rect x="976" y="2070" width="45" height="18" rx="4.5" stroke="#1e1e1e" stroke-width="1" fill="#ffffff"/>
+<text font-size="11" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="middle" dominant-baseline="hanging"><tspan x="998.5" y="2073.38">retry</tspan></text>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="1031" y="2072.5">— Retry</tspan></text>
+<polyline points="64,2127 124,2127" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="124" y1="2127" x2="115.34" y2="2122" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="124" y1="2127" x2="115.34" y2="2132" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="134" y="2120.5">Message</tspan></text>
+<polyline points="368,2127 428,2127" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<polygon points="428,2127 417.61,2121 417.61,2133" fill="#1e1e1e" stroke="#1e1e1e" stroke-width="1"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="438" y="2120.5">Command Message «C»</tspan></text>
+<polyline points="672,2127 732,2127" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="732" y1="2127" x2="723.34" y2="2122" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="732" y1="2127" x2="723.34" y2="2132" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="742" y="2120.5">Event Message «E»</tspan></text>
+<polyline points="976,2127 1036,2127" stroke="#1e1e1e" stroke-width="2" fill="none"/>
+<line x1="1036" y1="2127" x2="1027.34" y2="2122" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="1036" y1="2127" x2="1027.34" y2="2132" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="1046" y="2120.5">Document Message «D»</tspan></text>
+<polyline points="64,2175 124,2175" stroke="#1e1e1e" stroke-width="2" stroke-dasharray="8 6" fill="none"/>
+<line x1="124" y1="2175" x2="115.34" y2="2170" stroke="#1e1e1e" stroke-width="2"/>
+<line x1="124" y1="2175" x2="115.34" y2="2180" stroke="#1e1e1e" stroke-width="2"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="134" y="2168.5">Reply (Request-Reply) «R»</tspan></text>
+<polyline points="368,2175 428,2175" stroke="#1e1e1e" stroke-width="1" fill="none"/>
+<line x1="428" y1="2175" x2="419.34" y2="2170" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="428" y1="2175" x2="419.34" y2="2180" stroke="#1e1e1e" stroke-width="1"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="438" y="2168.5">Synchronous call (RPC)</tspan></text>
+<polyline points="672,2175 732,2175" stroke="#1e1e1e" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<line x1="732" y1="2175" x2="723.34" y2="2170" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="732" y1="2175" x2="723.34" y2="2180" stroke="#1e1e1e" stroke-width="1"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="742" y="2168.5">Data access</tspan></text>
+<polyline points="976,2175 1036,2175" stroke="#1e1e1e" stroke-width="1" stroke-dasharray="2 4" fill="none"/>
+<circle cx="976" cy="2175" r="3" fill="#1e1e1e"/>
+<line x1="1036" y1="2175" x2="1027.34" y2="2170" stroke="#1e1e1e" stroke-width="1"/>
+<line x1="1036" y1="2175" x2="1027.34" y2="2180" stroke="#1e1e1e" stroke-width="1"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="1046" y="2168.5">Wire Tap copy</tspan></text>
+<polyline points="64,2223 124,2223" stroke="#c92a2a" stroke-width="1" stroke-dasharray="8 6" fill="none"/>
+<line x1="124" y1="2223" x2="115.34" y2="2218" stroke="#c92a2a" stroke-width="1"/>
+<line x1="124" y1="2223" x2="115.34" y2="2228" stroke="#c92a2a" stroke-width="1"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="134" y="2216.5">Dead letter route</tspan></text>
+<polyline points="368,2223 428,2223" stroke="#868e96" stroke-width="1" stroke-dasharray="8 6" fill="none"/>
+<line x1="428" y1="2218" x2="428" y2="2228" stroke="#868e96" stroke-width="1"/>
+<text font-size="12" font-family="Virgil, 'Segoe Print', 'Comic Sans MS', cursive" fill="#1e1e1e" text-anchor="start" dominant-baseline="hanging"><tspan x="438" y="2216.5">Control Bus command</tspan></text>
+</svg>
