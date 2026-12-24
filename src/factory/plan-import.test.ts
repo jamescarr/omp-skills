@@ -134,6 +134,8 @@ class FakeGitHub {
   listCalls = 0;
   committed: string | undefined;
   committedMissing = false;
+  /** Whether `origin/main` has docs/product/architecture.md. */
+  architecture = false;
   private nextId = 900;
   private readonly injectionHits = new Map<Injection, number>();
 
@@ -177,6 +179,7 @@ class FakeGitHub {
       }
       return ok(this.committed);
     }
+    if (sub === "cat-file") return this.architecture ? ok("") : { code: 1, stdout: "", stderr: "" };
     throw new Error(`unexpected git command: ${args.join(" ")}`);
   }
 
@@ -495,6 +498,18 @@ describe("plan-import", () => {
     expect(failed.code).toBe(4);
     expect(failed.lines[0] ?? "").toStartWith("LINT: error E4:");
     expect(missing.gh.writes).toEqual([]);
+  });
+
+  test("--committed refuses a plan that has not started and lacks the architecture section, where origin has the file", async () => {
+    const h = harness();
+    h.gh.committed = COMMITTED;
+    h.gh.architecture = true;
+
+    const outcome = await h.run(["--committed"]);
+
+    expect(outcome.code).toBe(4);
+    expect(outcome.lines[0] ?? "").toStartWith("LINT: error E5:");
+    expect(h.gh.writes).toEqual([]);
   });
 
   test("an unconfirmed blocked-by link leaves the issue out of the queue until a rerun labels it", async () => {

@@ -188,6 +188,14 @@ describe("lintPlan", () => {
     const three = "- [ ] a (after: 3)\n- [ ] b (after: 1)\n- [ ] c (after: 2)\n";
     expect(codes(three).filter(([code]) => code === "E2").map(([, bullet]) => bullet)).toEqual([1, 2, 3]);
   });
+
+  test("E5 when the repository has an architecture file and a plan that has not started lacks the section", () => {
+    const fresh = "- [ ] a\n  *Done when:* x\n";
+    expect(lintPlan(fresh, { architecture: true })).toMatchObject([{ code: "E5", bullet: 0 }]);
+    expect(lintPlan(`${fresh}\n## Architecture\n`, { architecture: true })).toEqual([]);
+    expect(lintPlan("- [x] a\n- [ ] b\n  *Done when:* y\n", { architecture: true })).toEqual([]);
+    expect(lintPlan(fresh)).toEqual([]);
+  });
 });
 
 describe("planLintCommand", () => {
@@ -240,6 +248,7 @@ describe("planLintCommand", () => {
       "gh repo view --json nameWithOwner,defaultBranchRef,isPrivate": ghRepoRule,
       [`git -C ${root} fetch origin`]: {},
       [`git -C ${root} show origin/main:PLAN.md`]: { stdout: "- [x] a\n- [ ] b\n  *Done when:* y\n" },
+      [`git -C ${root} cat-file -e origin/main:docs/product/architecture.md`]: { code: 1 },
     };
     const outcome = await planLintCommand(["--committed", "PLAN.md", "--repo", root], fakeCtx(root, rules));
     expect(outcome).toEqual({
@@ -247,6 +256,36 @@ describe("planLintCommand", () => {
       lines: ["LINT: ok 2 bullets (1 done)"],
       json: { plan: "PLAN.md", base: "main", total: 2, done: 1, errors: [] },
     });
+  });
+
+  const E5_LINE =
+    'LINT: error E5: no "## Architecture" section: docs/product/architecture.md exists and no bullet is ticked yet';
+
+  test("reports E5 for a local plan that has not started, in a checkout with an architecture file", async () => {
+    const dir = await tempDir();
+    await mkdir(join(dir, ".git"), { recursive: true });
+    await mkdir(join(dir, "docs", "product"), { recursive: true });
+    await writeFile(join(dir, "docs", "product", "architecture.md"), "# Architecture\n");
+    const path = join(dir, "PLAN.md");
+    await writeFile(path, "- [ ] a\n  *Done when:* x\n");
+    const outcome = await planLintCommand([path], { ...defaultCtx(), cwd: dir });
+    expect(outcome.code).toBe(4);
+    expect(outcome.lines).toEqual([E5_LINE]);
+  });
+
+  test("--committed reports E5 when origin/<base> has the architecture file", async () => {
+    const root = await tempDir();
+    const rules: Record<string, Rule> = {
+      [`git -C ${root} rev-parse --show-toplevel`]: { stdout: `${root}\n` },
+      "gh repo view --json nameWithOwner,defaultBranchRef,isPrivate": ghRepoRule,
+      [`git -C ${root} fetch origin`]: {},
+      [`git -C ${root} show origin/main:PLAN.md`]: { stdout: "- [ ] a\n  *Done when:* x\n" },
+      [`git -C ${root} cat-file -e origin/main:docs/product/architecture.md`]: {},
+    };
+    const outcome = await planLintCommand(["--committed", "PLAN.md", "--repo", root], fakeCtx(root, rules));
+    expect(outcome.code).toBe(4);
+    expect(outcome.lines).toEqual([E5_LINE]);
+    expect(outcome.json).toMatchObject({ plan: "PLAN.md", base: "main", errors: [{ code: "E5", bullet: 0 }] });
   });
 });
 
@@ -316,12 +355,14 @@ describe("planPickCommand", () => {
 
   async function fixture(
     files: Record<string, { content: string; added: string; at?: number }>,
+    architecture = false,
   ): Promise<{ root: string; ctx: Ctx }> {
     const root = await tempDir();
     const rules: Record<string, Rule> = {
       [`git -C ${root} rev-parse --show-toplevel`]: { stdout: `${root}\n` },
       "gh repo view --json nameWithOwner,defaultBranchRef,isPrivate": ghRepoRule,
       [`git -C ${root} fetch origin`]: {},
+      [`git -C ${root} cat-file -e origin/main:docs/product/architecture.md`]: { code: architecture ? 0 : 1 },
       [`git -C ${root} grep -l -E ^[[:space:]]*[-*] \\[[ xX]\\]  origin/main -- *.md`]: {
         code: Object.keys(files).length === 0 ? 1 : 0,
         stdout: Object.keys(files)
@@ -385,6 +426,16 @@ describe("planPickCommand", () => {
     expect(outcome.code).toBe(3);
     expect(outcome.lines).toEqual(["PLAN: none (no lint-clean plan with unchecked bullets on origin/main)"]);
   });
+
+  test("skips a plan that has not started and lacks the architecture section when the repository has the file", async () => {
+    const { root, ctx } = await fixture(
+      { "docs/plans/new.md": { content: "- [ ] a\n  *Done when:* x\n", added: "2026-12-13" } },
+      true,
+    );
+    const outcome = await planPickCommand(["--repo", root], ctx);
+    expect(outcome.code).toBe(3);
+    expect(outcome.lines[1]).toContain("LINT: error E5:");
+  });
 });
 
 describe("planPickCommand same-day plans", () => {
@@ -396,6 +447,7 @@ describe("planPickCommand same-day plans", () => {
       [`git -C ${root} rev-parse --show-toplevel`]: { stdout: `${root}\n` },
       "gh repo view --json nameWithOwner,defaultBranchRef,isPrivate": ghRepoRule,
       [`git -C ${root} fetch origin`]: {},
+      [`git -C ${root} cat-file -e origin/main:docs/product/architecture.md`]: { code: 1 },
       [`git -C ${root} grep -l -E ^[[:space:]]*[-*] \\[[ xX]\\]  origin/main -- *.md`]: {
         stdout: Object.keys(files)
           .map((path) => `origin/main:${path}\n`)
