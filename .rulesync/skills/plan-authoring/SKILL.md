@@ -18,7 +18,8 @@ Commit the plan under `docs/plans/<name>.md` (or where the repo's AGENTS.md says
    - What the PR body must show (commands run, screenshots for UI, the proof output).
    - Constraints that apply everywhere (no new dependencies, migrations reversible, …).
 3. `## Taste`, only when `docs/product/taste.md` exists: link it and quote the lines that bind this plan (voice, look, the "never" list). Missing taste file and UI work in the plan: run `/taste` first.
-4. `## Checklist`: the bullets.
+4. `## Architecture`, only when `docs/product/architecture.md` exists: link it and quote the lines that bind this plan (the load model's rows, and the rules its bullets touch). Then, for every read, page, job, table and call between contexts the plan adds, one line saying how it is bounded: what the database groups or pages, which index serves it, what runs outside the request. `factory plan-lint` refuses a plan there that has no ticked bullet and lacks the section (`E5`).
+5. `## Checklist`: the bullets.
 
 ## Bullet grammar (exact)
 
@@ -36,6 +37,7 @@ Commit the plan under `docs/plans/<name>.md` (or where the repo's AGENTS.md says
 - `*Change:*` names files, modules and behavior; it may say how, but must say what.
 - `*Done when:*` is checked from outside the diff: a page renders a value, a command prints a line, a request returns a status, a job runs on a schedule. A test passing is evidence, not the condition.
 - `*Proof:*` is one command a reviewer can paste and the line it must print, for example `mise exec -- mix run -e 'IO.inspect(Drawdown.Budget.month(~D[2026-11-01]).cash)'` → `Decimal.new("1240.00")`.
+- A bullet that adds or changes a read of a table that grows, a page's load, a subscriber or a job says in *Change* how the read is bounded, and its *Proof* includes the repository's proof-at-scale command (the architecture file names it) with the line it must print. Without an architecture file, the plan's `## Rules for every bullet` states the size the table is designed for.
 - Size: a bullet a worker can plan, build, verify and land in under an hour. Split anything bigger.
 - Longer context for one bullet goes under a heading `### <n>. <Title>` in a `## Bullet details` section after the checklist; the worker reads it. A bullet with such a heading may skip the inline *Done when*, but the heading must state it.
 
@@ -56,9 +58,11 @@ The last bullet is an end-to-end pass along a user path: run the app, exercise t
    - `E1` no bullets: the checklist syntax is wrong (`- [ ] ` with a space inside the brackets).
    - `E2` bad `after`: a number that does not exist, points at itself, or forms a cycle.
    - `E3` an unchecked bullet with neither `Done when` in its block nor a `### <n>. ` heading.
-2. Read the bullets as a worker would: could you start each one without asking a question? If not, ask the owner now, with the `ask` tool, before committing.
-3. Commit and push the plan to the default branch (or merge its PR): everything downstream reads `origin/<default branch>`.
-4. Turn it into the queue: `factory plan-import <plan> --committed` creates an epic issue, one sub-issue per unchecked bullet, and a blocked-by link for each `(after: …)`; rerunning it creates only what is missing. Then run `/sink-loop factory --epic <n>`. `/plan-loop <plan>` still walks the file directly, but issues are where the owner, the scorecard and later dispatchers see the work.
+   - `E5` no `## Architecture` section, in a repository that has `docs/product/architecture.md`, while no bullet is ticked.
+2. Design review, when the repository has an architecture file and the plan adds or changes a read, a page, a job, a table or a call between contexts. With the task tool dispatch `scalability-advisor` and, in an Elixir repository, `ddd-advisor`, each given the plan's path and the architecture file's path and asked for its verdict on the design the bullets describe. Rewrite the bullets until neither reports a critical or high finding, or take the open finding to the owner with the `ask` tool. What was decided goes under `## Architecture`.
+3. Read the bullets as a worker would: could you start each one without asking a question? If not, ask the owner now, with the `ask` tool, before committing.
+4. Commit and push the plan to the default branch (or merge its PR): everything downstream reads `origin/<default branch>`.
+5. Turn it into the queue: `factory plan-import <plan> --committed` creates an epic issue, one sub-issue per unchecked bullet, and a blocked-by link for each `(after: …)`; rerunning it creates only what is missing. Then run `/sink-loop factory --epic <n>`. `/plan-loop <plan>` still walks the file directly, but issues are where the owner, the scorecard and later dispatchers see the work.
 
 ## Small asks become issues too
 
@@ -73,3 +77,4 @@ A request that is one PR but not now (a follow-up, a review finding, an idea) go
 - Ordering by position alone: the loop ignores order without `(after: …)`.
 - Bullets that edit the plan file or other bullets' files on purpose: parallel workers will conflict.
 - Plans over ~40 bullets: split into phases with their own demo bullet.
+- A bullet that reads a table that grows and does not say how the read is bounded.

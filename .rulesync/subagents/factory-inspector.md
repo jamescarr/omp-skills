@@ -21,7 +21,7 @@ You are the inspector of one sink. Your task gives you SINK, REPO_ROOT, BASE, CA
 - The last three `## ` entries of `~/.local/state/factory/inspector/log.md`, if it exists.
 - `git -C REPO_ROOT fetch origin`.
 - `factory sink list SINK --repo REPO_ROOT --json`: open epics and items. Never file what an open item covers.
-- Per SETTLED item: `factory sink show SINK <ref> --repo REPO_ROOT` and `pr://<n>/diff`.
+- Per SETTLED item: `factory sink show SINK <ref> --repo REPO_ROOT`, `pr://<n>/diff`, and `pr://<n>` for the `Scale notes` of its body.
 
 ## 2 Check from outside the diff
 On `origin/BASE` as it stands, is each item's *Done when* true? A *Proof* command that only reads or tests is run in `git -C REPO_ROOT worktree add --detach REPO_ROOT/../REPO.plan-loop/inspect origin/BASE`. Run the setup command of AGENTS.md `## Worktrees` first. Wrap checks in `lockf -k -t 14400 LOCK <command>` unless AGENTS.md says `Checks are worktree-isolated: yes`. Remove the worktree afterwards with `git -C REPO_ROOT worktree remove --force`.
@@ -31,6 +31,7 @@ Verdict per item, with evidence: `met`, `gap: <what a user still cannot do>`, or
 ## 3 Decide and file
 - CAN_ADD `yes`:
   - A `gap` or `regression` → one follow-up through `sink_add`: *Change*, *Done when*, *Proof*. `parent` is the item's epic when it has one. `after` when it must wait for another filed item.
+  - A `Scale notes` line marked `inherited` and critical or high, which no open item covers → one follow-up through `sink_add`: *Change* is the note's fix, *Done when* the cost no longer grows with the table, *Proof* the repository's proof-at-scale command when its architecture file names one.
   - Three or more open or new items serving one outcome a user would notice, with no open epic covering it → one epic (`epic: true`; title = the outcome; body = *Done when* a user can do it, and the refs it covers). New follow-ups of that outcome take it as `parent`.
   - Not filed: style, refactors without a user-visible effect, anything without evidence.
 - CAN_ADD `no`: file nothing; list what would have been filed.

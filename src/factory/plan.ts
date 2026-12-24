@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { basename, isAbsolute, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   type Command,
   type Ctx,
@@ -21,6 +21,9 @@ const AFTER_TAG = /\(\s*after:\s*([\d,\s]*)\)/i;
 const LITE_TAG = /\[lite\]/i;
 const DONE_WHEN = /done when/i;
 const ACCEPT_HEADING = /^#{2,4}\s+(\d+)\.\s/;
+/** Where a repository states its load model and its rules for reads; a plan there carries `## Architecture`. */
+export const ARCHITECTURE_FILE = "docs/product/architecture.md";
+const ARCHITECTURE_HEADING = /^##\s+Architecture\b/m;
 
 export interface Bullet {
   /** 1-based position in file order. */
@@ -48,8 +51,8 @@ export interface StatedBullet extends Bullet {
 }
 
 export interface PlanProblem {
-  code: "E1" | "E2" | "E3" | "E4";
-  /** 0 when the problem is not about a single bullet (E1, E4). */
+  code: "E1" | "E2" | "E3" | "E4" | "E5";
+  /** 0 when the problem is not about a single bullet (E1, E4, E5). */
   bullet: number;
   message: string;
 }
@@ -172,8 +175,25 @@ export function bulletStates(bullets: Bullet[]): StatedBullet[] {
   return bullets.map((bullet) => ({ ...bullet, state: stateOf(bullet.n) }));
 }
 
-/** Lint errors in file order; an empty list means `/plan-loop` may walk the plan. */
-export function lintPlan(content: string): PlanProblem[] {
+/** Whether `origin/<base>` has the architecture file. */
+export async function architectureOnBase(ctx: Ctx, root: string, base: string): Promise<boolean> {
+  const found = await ctx.exec("git", ["-C", root, "cat-file", "-e", `origin/${base}:${ARCHITECTURE_FILE}`]);
+  return found.code === 0;
+}
+
+/** Whether the checkout holding `planPath` has the architecture file: the nearest directory above it with a `.git` entry decides. */
+export function architectureBeside(planPath: string): boolean {
+  for (let dir = dirname(resolve(planPath)); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, ".git"))) return existsSync(join(dir, ARCHITECTURE_FILE));
+    if (dirname(dir) === dir) return false;
+  }
+}
+
+/**
+ * Lint errors in file order; an empty list means `/plan-loop` may walk the plan. `architecture` says the
+ * repository has `ARCHITECTURE_FILE`: a plan that has not started then carries an `## Architecture` section.
+ */
+export function lintPlan(content: string, options: { architecture?: boolean } = {}): PlanProblem[] {
   const bullets = parsePlan(content);
   if (bullets.length === 0) return [{ code: "E1", bullet: 0, message: "no checklist bullets (`- [ ] …`) found" }];
   const problems: PlanProblem[] = [];
@@ -189,6 +209,13 @@ export function lintPlan(content: string): PlanProblem[] {
       code: "E3",
       bullet: bullet.n,
       message: 'no *Done when:* line in the bullet and no "### <n>. " heading for it',
+    });
+  }
+  if (options.architecture === true && !bullets.some((bullet) => bullet.checked) && !ARCHITECTURE_HEADING.test(content)) {
+    problems.push({
+      code: "E5",
+      bullet: 0,
+      message: `no "## Architecture" section: ${ARCHITECTURE_FILE} exists and no bullet is ticked yet`,
     });
   }
   return problems.sort((a, b) => a.bullet - b.bullet);
@@ -232,6 +259,7 @@ export const planLintCommand: Command = async (args, ctx) => {
   let plan = planArg;
   let base: string | undefined;
   let content: string;
+  let architecture: boolean;
   if (values.committed === true) {
     const repo = await ghRepo(ctx, typeof values.repo === "string" ? values.repo : undefined);
     base = repo.base;
@@ -245,14 +273,16 @@ export const planLintCommand: Command = async (args, ctx) => {
       return { code: 4, lines: [formatProblem(problem)], json };
     }
     content = show.stdout;
+    architecture = await architectureOnBase(ctx, repo.root, repo.base);
   } else {
     const path = resolveDir(ctx, planArg);
     if (!existsSync(path)) throw new UsageError(`plan not found: ${path}\n${usage}`);
     content = readFileSync(path, "utf8");
+    architecture = architectureBeside(path);
   }
   const bullets = parsePlan(content);
   const done = bullets.filter((bullet) => bullet.checked).length;
-  const problems = lintPlan(content);
+  const problems = lintPlan(content, { architecture });
   const json = { plan, base: base ?? null, total: bullets.length, done, errors: problems };
   if (problems.length > 0) return { code: 4, lines: problems.map(formatProblem), json };
   return { code: 0, lines: [`LINT: ok ${bullets.length} bullets (${done} done)`], json };
@@ -389,6 +419,7 @@ export const planPickCommand: Command = async (args, ctx) => {
     .split("\n")
     .filter((line) => line.startsWith(prefix))
     .map((line) => line.slice(prefix.length));
+  const architecture = await architectureOnBase(ctx, repo.root, repo.base);
   const candidates: PlanCandidate[] = [];
   for (const plan of paths) {
     const content = await run(ctx, "git", ["-C", repo.root, "show", `${ref}:${plan}`]);
@@ -402,7 +433,7 @@ export const planPickCommand: Command = async (args, ctx) => {
       done: bullets.filter((bullet) => bullet.checked).length,
       added: date ?? "",
       addedAt: Number(epoch),
-      errors: lintPlan(content).map(formatProblem),
+      errors: lintPlan(content, { architecture }).map(formatProblem),
     });
   }
   candidates.sort((a, b) => b.addedAt - a.addedAt || (a.plan < b.plan ? -1 : a.plan > b.plan ? 1 : 0));

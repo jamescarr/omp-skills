@@ -16,7 +16,16 @@ import {
 import { GhWriter, type GhResponse, ghList, isOk, jsonOf } from "./gh.ts";
 import { EPIC, ITEM } from "./sink.ts";
 import { type GhItem, type RawIssue, bulletMarker, ghItem, linkBlockedBy, linkSubIssue, planMarker } from "./sink-github.ts";
-import { type Bullet, type PlanProblem, formatProblem, lintPlan, parsePlan, repoRelative } from "./plan.ts";
+import {
+  type Bullet,
+  type PlanProblem,
+  architectureBeside,
+  architectureOnBase,
+  formatProblem,
+  lintPlan,
+  parsePlan,
+  repoRelative,
+} from "./plan.ts";
 
 const USAGE = "usage: factory plan-import <plan> [--repo <dir>] [--committed] [--pace-ms 1000]";
 /** Creates tried before giving up on an ambiguous answer; a rerun resumes where this one stopped. */
@@ -226,6 +235,7 @@ export const planImportCommand: Command = async (args, ctx) => {
   const plan = repoRelative(repo.root, planArg, ctx);
 
   let content: string;
+  let architecture: boolean;
   if (values.committed === true) {
     await run(ctx, "git", ["-C", repo.root, "fetch", "origin"]);
     const show = await ctx.exec("git", ["-C", repo.root, "show", `origin/${repo.base}:${plan}`]);
@@ -234,13 +244,15 @@ export const planImportCommand: Command = async (args, ctx) => {
       return lintFailure(plan, [{ code: "E4", bullet: 0, message }]);
     }
     content = show.stdout;
+    architecture = await architectureOnBase(ctx, repo.root, repo.base);
   } else {
     const path = resolveDir(ctx, planArg);
     if (!existsSync(path)) throw new UsageError(`plan not found: ${path}\n${USAGE}`);
     content = readFileSync(path, "utf8");
+    architecture = architectureBeside(path);
   }
 
-  const problems = lintPlan(content);
+  const problems = lintPlan(content, { architecture });
   if (problems.length > 0) return lintFailure(plan, problems);
   const bullets = parsePlan(content);
 
