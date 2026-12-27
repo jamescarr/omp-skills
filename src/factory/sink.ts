@@ -886,11 +886,15 @@ export function ledgerPr(ledger: LedgerRow[], ref: string): number | undefined {
   return undefined;
 }
 
-/** Items the factory created in this sink today (UTC); the daily quota counts every `add`, whoever ran it. */
+/**
+ * Items roles and workers created in this sink today (UTC): the quota's count. An owner-session add has no `by` and
+ * is neither refused nor counted, so it cannot use up a role's room.
+ */
 export function filedToday(ledger: LedgerRow[], repo: string, sink: string, nowMs: number): number {
   const day = new Date(nowMs).toISOString().slice(0, 10);
-  return ledger.filter((row) => row.event === "added" && row.repo === repo && row.sink === sink && row.ts.slice(0, 10) === day)
-    .length;
+  return ledger.filter(
+    (row) => row.event === "added" && row.by !== undefined && row.repo === repo && row.sink === sink && row.ts.slice(0, 10) === day,
+  ).length;
 }
 
 // --- listing ----------------------------------------------------------------------------------------------------

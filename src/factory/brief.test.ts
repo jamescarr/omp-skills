@@ -137,7 +137,7 @@ test("buildBrief lists own drafts oldest first and counts today's alerts", async
   expect(since).toContain("- 1 alerts: main red: ankusa");
 });
 
-test("renderBrief keeps the chief of staff's section order as markdown", async () => {
+test("renderBrief keeps the brief's section order as markdown", async () => {
   const lines = renderBrief(await buildBrief(ctxFor()));
 
   expect(lines[0]).toStartWith("# Factory brief 2026-11-19");

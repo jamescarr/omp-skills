@@ -273,14 +273,16 @@ describe("ledger helpers", () => {
     sink: "factory",
     ref: "o/r#1",
     event: "added",
+    by: "factory-inspector",
     ...overrides,
   });
 
-  test("the daily quota counts today's adds in this repository and sink only", () => {
+  test("the daily quota counts today's adds by roles and workers in this repository and sink only", () => {
     const now = Date.parse("2026-11-19T23:00:00Z");
     const ledger = [
       row({}),
       row({ ref: "o/r#2" }),
+      row({ ref: "o/r#3", by: undefined }),
       row({ ts: "2026-11-18T23:59:59.000Z" }),
       row({ sink: "bugs" }),
       row({ repo: "x/y" }),
