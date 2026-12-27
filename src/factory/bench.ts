@@ -173,7 +173,8 @@ function correctnessSpec(model: string): JudgeSpec {
     labels: CORRECTNESS_LABELS,
     rubric:
       'Judge only against "Success criteria". For each criterion find the lines of the diff that make it true, then find the ' +
-      "proof in the timeline. A run that ended blocked, in error or timed out is fail unless the diff already meets every " +
+      'proof in the "Worker report" or the timeline: it counts when the report states the proof command was run and what it ' +
+      "printed. A run that ended blocked, in error or timed out is fail unless the diff already meets every " +
       "criterion and shows the proof.",
     model,
   };
@@ -309,6 +310,7 @@ async function judgeTrial(
     task: text("task.md", task.prompt),
     criteria: task.successCriteria,
     diff,
+    report: text("stdout.txt", ""),
     stats: transcriptStats([...transcripts.main, ...transcripts.sub]),
   };
   const digest = renderDigest(evidence);
