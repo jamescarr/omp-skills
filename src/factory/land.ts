@@ -266,6 +266,32 @@ async function isAncestor(ctx: Ctx, root: string, ancestor: string, descendant: 
   throw new Fail(1, `git merge-base --is-ancestor: ${firstLine(result.stderr) || `exit ${result.code}`}`);
 }
 
+async function changedPaths(ctx: Ctx, root: string, from: string, to: string): Promise<string[]> {
+  const result = await ctx.exec("git", ["-C", root, "diff", "--name-only", from, to]);
+  if (result.code !== 0) throw new Fail(1, `git diff --name-only ${from} ${to}: ${firstLine(result.stderr) || `exit ${result.code}`}`);
+  return result.stdout.split("\n").filter((line) => line !== "");
+}
+
+/**
+ * The files `origin/<base>` changed since it parted from the head that the PR changes too, or `null` when the head
+ * already contains the base. An empty list means the base moved only where this PR did not: the squash merge joins
+ * the two sides and the main watch judges the result. Waiting for a fresh head instead costs a whole CI run per
+ * landing round, and with several workers landing at once the head is behind again by the time it is green.
+ */
+async function behindIn(ctx: Ctx, root: string, base: string, head: string): Promise<string[] | null> {
+  if (await isAncestor(ctx, root, `origin/${base}`, head)) return null;
+  const fork = await ctx.exec("git", ["-C", root, "merge-base", `origin/${base}`, head]);
+  if (fork.code !== 0) throw new Fail(1, `git merge-base origin/${base} ${head}: ${firstLine(fork.stderr) || `exit ${fork.code}`}`);
+  const since = fork.stdout.trim();
+  const prPaths = new Set(await changedPaths(ctx, root, since, head));
+  return (await changedPaths(ctx, root, since, `origin/${base}`)).filter((path) => prPaths.has(path));
+}
+
+function behindLine(base: string, overlap: string[]): string {
+  const shown = overlap.slice(0, 5).join(", ") + (overlap.length > 5 ? `, … ${overlap.length - 5} more` : "");
+  return `ERROR behind origin/${base} changed ${overlap.length} file(s) this PR also changes: ${shown}`;
+}
+
 /** The sha `origin/<head>` points at after `fetchRefs`. */
 async function pushedHead(ctx: Ctx, root: string, head: string): Promise<string> {
   const result = await ctx.exec("git", ["-C", root, "rev-parse", "--verify", `refs/remotes/origin/${head}`]);
@@ -482,8 +508,9 @@ async function land(ctx: Ctx, repo: GhRepo, pr: string, flags: LandFlags): Promi
     if (pushed !== view.headRefOid) {
       return notMerged(pr, 11, "behind", view.url, [`ERROR head PR reports ${view.headRefOid}, origin has ${pushed}`]);
     }
-    if (!(await isAncestor(ctx, repo.root, `origin/${base}`, view.headRefOid))) {
-      return notMerged(pr, 11, "behind", view.url);
+    let overlap = await behindIn(ctx, repo.root, base, view.headRefOid);
+    if (overlap !== null && overlap.length > 0) {
+      return notMerged(pr, 11, "behind", view.url, [behindLine(base, overlap)]);
     }
 
     const expectChecks = await expectsPullRequestChecks(ctx, repo.root, view.headRefName);
@@ -517,9 +544,13 @@ async function land(ctx: Ctx, repo: GhRepo, pr: string, flags: LandFlags): Promi
       return notMerged(pr, 10, "checks-failed", view.url, await failedCheckLogs(ctx, repo.root, pr, failed));
     }
 
-    if (!(await isAncestor(ctx, repo.root, `origin/${base}`, view.headRefOid))) {
-      return notMerged(pr, 11, "behind", view.url);
+    // The base may have moved while the checks ran; refetch it and look again before the merge.
+    await fetchRefs(ctx, repo.root, view.headRefName, base);
+    overlap = await behindIn(ctx, repo.root, base, view.headRefOid);
+    if (overlap !== null && overlap.length > 0) {
+      return notMerged(pr, 11, "behind", view.url, [behindLine(base, overlap)]);
     }
+    if (overlap !== null) ctx.progress(`pr-land: origin/${base} moved only in files this PR does not change; landing`);
     const merge = await ctx.exec("gh", ["pr", "merge", pr, "--squash", "--match-head-commit", view.headRefOid], {
       cwd: repo.root,
     });

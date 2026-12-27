@@ -68,7 +68,7 @@ Fix every priority 0 and 1 finding of the reviewer and every critical and high f
    Land: `factory pr-land <PR> --repo WORKTREE` with bash `timeout: 0`. Act on its exit status:
    - 0: landed, BASE green or without push workflows. Go to 6.5.
    - 10: checks failed. Read the `ERROR check … log=<path>` lines and those log files, fix in WORKTREE, rerun the step-4 checks for what you changed, commit, push, repeat 6.3. After 3 red rounds, stop with `blocked` (leave the PR open).
-   - 11: BASE moved or the head changed. `git fetch origin && git merge --no-edit origin/BASE`. Resolve conflicts, keeping both sides' intent. If the merge brought in changes, rerun the step-4 checks. Commit, push, repeat 6.3. Only a round whose merge had conflicts counts toward the limit: after 3 such rounds, or 10 rounds of exit 11 in all, stop with `blocked: base kept moving`.
+   - 11: BASE changed a file this PR changes (the `ERROR behind` line names them) or the head changed. `git fetch origin && git merge --no-edit origin/BASE`. Resolve conflicts, keeping both sides' intent. If the merge brought in changes, rerun the step-4 checks. Commit, push, repeat 6.3. Only a round whose merge had conflicts counts toward the limit: after 3 such rounds, or 10 rounds of exit 11 in all, stop with `blocked: base kept moving`.
    - 12: stop with `blocked: checks never appeared on <PR url>`.
    - 14: a check is still queued or running after 60 minutes; a queued job is not a failed one. Repeat 6.3 once (a second hour). A second 14: stop with `blocked: checks still pending after 120 minutes on <PR url>`.
    - 13: merged, BASE is red. Go to 6.4.

@@ -90,6 +90,27 @@ function repoRoutes(pullRequestWorkflow = false): Route[] {
   return routes;
 }
 
+/**
+ * A head that does not contain `origin/main`: the fork point `fff000`, then what each side changed since it.
+ * Put these before `repoRoutes()`, whose catch-all `merge-base` route answers first otherwise.
+ * `ancestor` false leaves the `--is-ancestor` route to the caller.
+ */
+function behindRoutes(changed: { base: string[]; pr: string[] }, ancestor = true): Route[] {
+  const lines = (paths: string[]) => ok(paths.map((path) => `${path}\n`).join(""));
+  const routes: Route[] = [
+    { match: matches("git", "-C", REPO, "merge-base", "origin/main"), result: ok("fff000\n") },
+    { match: matches("git", "-C", REPO, "diff", "--name-only", "fff000", "aaa111"), result: lines(changed.pr) },
+    { match: matches("git", "-C", REPO, "diff", "--name-only", "fff000", "origin/main"), result: lines(changed.base) },
+  ];
+  if (ancestor) {
+    routes.unshift({
+      match: matches("git", "-C", REPO, "merge-base", "--is-ancestor"),
+      result: { code: 1, stdout: "", stderr: "" },
+    });
+  }
+  return routes;
+}
+
 /** `gh pr view` answers with each entry in turn, then repeats the last one. */
 function viewRoute(views: Array<Record<string, unknown>>): Route {
   let call = 0;
@@ -385,22 +406,67 @@ describe("prLandCommand", () => {
     expect(outcome.lines).toEqual(["LAND: not-merged reason=fork head=someone:plan/x-b1"]);
   });
 
-  test("refuses a PR that is behind its base and fetches both branches by refspec", async () => {
+  test("refuses a PR whose base changed a file it also changes, and fetches both branches by refspec", async () => {
     const ctx = fakeCtx([
-      { match: matches("git", "-C", REPO, "rev-parse", "--verify"), result: ok("aaa111\n") },
-      { match: matches("git", "-C", REPO, "rev-parse"), result: ok(`${REPO}\n`) },
-      { match: matches("gh", "repo", "view"), result: ok(REPO_JSON) },
+      ...behindRoutes({ base: ["src/a.ts", "src/b.ts", "docs/x.md"], pr: ["src/b.ts", "docs/x.md", "test/b.test.ts"] }),
+      ...repoRoutes(),
       viewRoute([OPEN_PR]),
-      { match: matches("git", "-C", REPO, "fetch"), result: ok("") },
-      { match: matches("git", "-C", REPO, "merge-base"), result: { code: 1, stdout: "", stderr: "" } },
     ]);
     const outcome = await prLandCommand(["1", "--repo", REPO], ctx);
     expect(outcome.code).toBe(11);
-    expect(outcome.lines).toEqual(["LAND: not-merged reason=behind"]);
+    expect(outcome.lines).toEqual([
+      "ERROR behind origin/main changed 2 file(s) this PR also changes: src/b.ts, docs/x.md",
+      "LAND: not-merged reason=behind",
+    ]);
     expect(ctx.calls).toContain(
       "git -C /repo fetch origin +refs/heads/plan/x-b1:refs/remotes/origin/plan/x-b1 " +
         "+refs/heads/main:refs/remotes/origin/main",
     );
+    expect(ctx.calls.some((call) => call.startsWith("gh pr checks"))).toBe(false);
+  });
+
+  test("lands a green PR whose base moved only in files it does not change", async () => {
+    const ctx = fakeCtx([
+      ...behindRoutes({ base: ["src/other.ts"], pr: ["src/mine.ts"] }),
+      ...repoRoutes(),
+      viewRoute([OPEN_PR, MERGED_PR]),
+      { match: matches("gh", "pr", "checks"), result: NO_CHECKS },
+      { match: matches("gh", "pr", "merge"), result: ok("") },
+    ]);
+    const outcome = await prLandCommand(["1", "--repo", REPO, "--no-main-watch"], ctx);
+    expect(outcome.code).toBe(0);
+    expect(outcome.lines).toEqual(["LAND: merged https://github.com/o/r/pull/1 bbb222 main=none"]);
+    expect(ctx.calls).toContain("gh pr merge 1 --squash --match-head-commit aaa111");
+    // The base is refetched and judged again after the checks, so a neighbour's fetch cannot move it unseen.
+    expect(ctx.calls.filter((call) => call.startsWith("git -C /repo fetch origin")).length).toBe(2);
+  });
+
+  test("refuses after the checks when the base moved into the PR's files meanwhile", async () => {
+    let fetches = 0;
+    const ctx = fakeCtx([
+      {
+        match: matches("git", "-C", REPO, "fetch"),
+        result: () => {
+          fetches += 1;
+          return ok("");
+        },
+      },
+      {
+        match: matches("git", "-C", REPO, "merge-base", "--is-ancestor"),
+        result: () => (fetches < 2 ? ok("") : { code: 1, stdout: "", stderr: "" }),
+      },
+      ...behindRoutes({ base: ["src/mine.ts"], pr: ["src/mine.ts"] }, false),
+      ...repoRoutes(),
+      viewRoute([OPEN_PR]),
+      { match: matches("gh", "pr", "checks"), result: NO_CHECKS },
+    ]);
+    const outcome = await prLandCommand(["1", "--repo", REPO], ctx);
+    expect(outcome.code).toBe(11);
+    expect(outcome.lines).toEqual([
+      "ERROR behind origin/main changed 1 file(s) this PR also changes: src/mine.ts",
+      "LAND: not-merged reason=behind",
+    ]);
+    expect(ctx.calls.some((call) => call.startsWith("gh pr merge"))).toBe(false);
   });
 
   test("refuses to merge when a pull_request workflow produced no checks", async () => {
