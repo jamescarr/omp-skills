@@ -267,7 +267,8 @@ async function isAncestor(ctx: Ctx, root: string, ancestor: string, descendant: 
 }
 
 async function changedPaths(ctx: Ctx, root: string, from: string, to: string): Promise<string[]> {
-  const result = await ctx.exec("git", ["-C", root, "diff", "--name-only", from, to]);
+  // `--no-renames`: a rename on one side lists both names, so the other side's edit of the old name still overlaps.
+  const result = await ctx.exec("git", ["-C", root, "diff", "--name-only", "--no-renames", from, to]);
   if (result.code !== 0) throw new Fail(1, `git diff --name-only ${from} ${to}: ${firstLine(result.stderr) || `exit ${result.code}`}`);
   return result.stdout.split("\n").filter((line) => line !== "");
 }

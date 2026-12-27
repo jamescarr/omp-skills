@@ -99,8 +99,8 @@ function behindRoutes(changed: { base: string[]; pr: string[] }, ancestor = true
   const lines = (paths: string[]) => ok(paths.map((path) => `${path}\n`).join(""));
   const routes: Route[] = [
     { match: matches("git", "-C", REPO, "merge-base", "origin/main"), result: ok("fff000\n") },
-    { match: matches("git", "-C", REPO, "diff", "--name-only", "fff000", "aaa111"), result: lines(changed.pr) },
-    { match: matches("git", "-C", REPO, "diff", "--name-only", "fff000", "origin/main"), result: lines(changed.base) },
+    { match: matches("git", "-C", REPO, "diff", "--name-only", "--no-renames", "fff000", "aaa111"), result: lines(changed.pr) },
+    { match: matches("git", "-C", REPO, "diff", "--name-only", "--no-renames", "fff000", "origin/main"), result: lines(changed.base) },
   ];
   if (ancestor) {
     routes.unshift({
