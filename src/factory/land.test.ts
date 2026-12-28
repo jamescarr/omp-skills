@@ -416,6 +416,55 @@ describe("prLandCommand", () => {
     expect(ctx.calls.some((call) => call.startsWith("gh pr merge"))).toBe(false);
   });
 
+  test("refuses to merge when the base moved while checks ran", async () => {
+    let fetches = 0;
+    const ctx = fakeCtx([
+      { match: matches("git", "-C", REPO, "rev-parse", "--verify"), result: ok("aaa111\n") },
+      { match: matches("git", "-C", REPO, "rev-parse"), result: ok(`${REPO}\n`) },
+      { match: matches("gh", "repo", "view"), result: ok(REPO_JSON) },
+      viewRoute([OPEN_PR]),
+      {
+        match: matches("git", "-C", REPO, "fetch"),
+        result: () => {
+          fetches += 1;
+          return ok("");
+        },
+      },
+      {
+        match: matches("git", "-C", REPO, "merge-base"),
+        result: () => ({ code: fetches >= 2 ? 1 : 0, stdout: "", stderr: "" }),
+      },
+      { match: matches("git", "-C", REPO, "ls-tree"), result: ok("") },
+      {
+        match: matches("gh", "pr", "checks"),
+        result: ok(JSON.stringify([{ name: "check", bucket: "pass", state: "SUCCESS", link: "", workflow: "CI" }])),
+      },
+    ]);
+    const outcome = await prLandCommand(["1", "--repo", REPO], ctx);
+    expect(outcome.code).toBe(11);
+    expect(outcome.lines).toEqual(["LAND: not-merged reason=behind"]);
+    expect(ctx.calls.filter((call) => call.startsWith("git -C /repo fetch origin")).length).toBe(2);
+    expect(ctx.calls.some((call) => call.startsWith("gh pr merge"))).toBe(false);
+  });
+
+  test("expects checks when only the base branch has a pull_request workflow", async () => {
+    const ctx = fakeCtx([
+      {
+        match: (cmd, args) => cmd === "git" && args[2] === "ls-tree",
+        result: (_cmd, args) => ok(args[4] === "origin/main" ? ".github/workflows/ci.yml\n" : ""),
+      },
+      { match: matches("git", "-C", REPO, "show"), result: ok("name: CI\non:\n  pull_request:\n") },
+      ...repoRoutes(),
+      viewRoute([OPEN_PR]),
+      { match: matches("gh", "pr", "checks"), result: NO_CHECKS },
+    ]);
+    const outcome = await prLandCommand(["1", "--repo", REPO, "--appear-timeout", "30"], ctx);
+    expect(outcome.code).toBe(12);
+    expect(outcome.lines).toEqual(["LAND: not-merged reason=no-checks"]);
+    expect(ctx.calls).toContain("git -C /repo show origin/main:.github/workflows/ci.yml");
+    expect(ctx.calls.some((call) => call.startsWith("gh pr merge"))).toBe(false);
+  });
+
   test("merges with --allow-no-checks and --no-main-watch after the appear window", async () => {
     const ctx = fakeCtx([
       ...repoRoutes(true),

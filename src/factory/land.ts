@@ -273,9 +273,9 @@ async function pushedHead(ctx: Ctx, root: string, head: string): Promise<string>
   return result.stdout.trim();
 }
 
-/** True when any workflow at `origin/<head>` mentions the `pull_request` trigger. */
-async function expectsPullRequestChecks(ctx: Ctx, root: string, head: string): Promise<boolean> {
-  const ref = `origin/${head}`;
+/** True when any workflow at `origin/<branch>` mentions the `pull_request` trigger. */
+async function expectsPullRequestChecks(ctx: Ctx, root: string, branch: string): Promise<boolean> {
+  const ref = `origin/${branch}`;
   const list = await ctx.exec("git", ["-C", root, "ls-tree", "--name-only", ref, ".github/workflows/"]);
   if (list.code !== 0) return false;
   const files = list.stdout
@@ -486,7 +486,9 @@ async function land(ctx: Ctx, repo: GhRepo, pr: string, flags: LandFlags): Promi
       return notMerged(pr, 11, "behind", view.url);
     }
 
-    const expectChecks = await expectsPullRequestChecks(ctx, repo.root, view.headRefName);
+    const expectChecks =
+      (await expectsPullRequestChecks(ctx, repo.root, view.headRefName)) ||
+      (await expectsPullRequestChecks(ctx, repo.root, base));
     let checks = await listChecks(ctx, repo.root, pr);
     if (checks.length === 0 && expectChecks) {
       const deadline = ctx.now() + flags.appearTimeoutMs;
@@ -517,6 +519,8 @@ async function land(ctx: Ctx, repo: GhRepo, pr: string, flags: LandFlags): Promi
       return notMerged(pr, 10, "checks-failed", view.url, await failedCheckLogs(ctx, repo.root, pr, failed));
     }
 
+    // The checks wait can last an hour: refetch so this compares the base GitHub has now, not the one fetched before the wait.
+    await fetchRefs(ctx, repo.root, view.headRefName, base);
     if (!(await isAncestor(ctx, repo.root, `origin/${base}`, view.headRefOid))) {
       return notMerged(pr, 11, "behind", view.url);
     }
